@@ -37,7 +37,8 @@ Use these Power BI views (accessible to readonly user):
 - v_pbi_employee_v1: employee_key, emp_gender ('Male'/'Female'/'Other'/'Unknown'), emp_status ('Active'/'Terminated'), emp_termination_date
 
 Key SQL patterns:
-- Leavers in period: COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
+- Leavers in period (for attrition rate): COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from >= DATE_ADD('period_start', INTERVAL 1 DAY) AND job_effective_from <= DATE_ADD('period_end', INTERVAL 1 DAY)
+- Leavers in period (simple count): COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
 - Hires in period: COUNT(DISTINCT employee_key) WHERE job_event='Joined' AND job_effective_from >= 'Y-01-01' AND job_effective_from < 'Y+1-01-01'
 - Historical active headcount as of date D (for opening/closing in attrition rate):
     SELECT COUNT(*) FROM (
