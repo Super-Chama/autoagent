@@ -1,0 +1,29 @@
+FROM autoagent-base
+
+RUN apt-get update && apt-get install -y \
+    mariadb-server mariadb-client \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /var/run/mysqld /var/log/mysql \
+    && chown -R mysql:mysql /var/run/mysqld /var/log/mysql
+
+COPY data/lts_analytics.sql.gz /tmp/seed/
+COPY data/readonly.sql /tmp/seed/
+
+# Import data at build time so every task container starts with it ready
+RUN set -e \
+    && mkdir -p /var/run/mysqld && chown -R mysql:mysql /var/run/mysqld \
+    && su -s /bin/bash mysql -c "mysqld_safe --skip-networking --socket=/var/run/mysqld/mysqld.sock &" \
+    && sleep 12 \
+    && mysql -S /var/run/mysqld/mysqld.sock -u root -e "CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY ''; GRANT ALL ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION; CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY ''; GRANT ALL ON *.* TO 'root'@'%' WITH GRANT OPTION; FLUSH PRIVILEGES;" \
+    && mysql -S /var/run/mysqld/mysqld.sock -u root -e "CREATE DATABASE IF NOT EXISTS lts_analytics CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;" \
+    && zcat /tmp/seed/lts_analytics.sql.gz | mysql -S /var/run/mysqld/mysqld.sock -u root lts_analytics \
+    && mysql -S /var/run/mysqld/mysqld.sock -u root lts_analytics < /tmp/seed/readonly.sql \
+    && mysqladmin -S /var/run/mysqld/mysqld.sock -u root shutdown \
+    && rm -rf /tmp/seed
+
+COPY scripts/start-mariadb.sh /usr/local/bin/start-mariadb
+RUN chmod +x /usr/local/bin/start-mariadb
+
+ENTRYPOINT ["/usr/local/bin/start-mariadb"]
+CMD ["tail", "-f", "/dev/null"]
