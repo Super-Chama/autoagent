@@ -37,12 +37,20 @@ Use these Power BI views (accessible to readonly user):
 - v_pbi_employee_v1: employee_key, emp_gender ('Male'/'Female'/'Other'/'Unknown'), emp_status ('Active'/'Terminated'), emp_termination_date
 
 Key SQL patterns:
-- Leavers in period: WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
-- Hires in period: WHERE job_event='Joined' AND job_effective_from >= 'Y-01-01' AND job_effective_from < 'Y+1-01-01'
-- Active headcount as of D: join job_state_change where D BETWEEN job_effective_from AND job_effective_to AND job_event!='Employment Terminated', filter emp_status='Active' from v_pbi_employee_v1
-- Attrition rate: leavers / ((opening_headcount + closing_headcount) / 2.0) * 100 — use BOTH opening and closing
-- Early exit within N days: DATEDIFF(e.emp_termination_date, j.job_effective_from) <= N (where e is v_pbi_employee_v1, j is the Joined event)
-- Job title filter in v_pbi_job_state_change_v1: job_job_title = 'exact title'
+- Leavers in period: COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
+- Hires in period: COUNT(DISTINCT employee_key) WHERE job_event='Joined' AND job_effective_from >= 'Y-01-01' AND job_effective_from < 'Y+1-01-01'
+- Historical active headcount as of date D (for opening/closing in attrition rate):
+    SELECT COUNT(*) FROM (
+      SELECT j.employee_key, j.job_event FROM v_pbi_job_state_change_v1 j
+      INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1
+                  WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m
+      ON j.employee_key=m.employee_key AND j.job_id=m.max_job_id
+    ) t WHERE t.job_event != 'Employment Terminated'
+- Attrition rate: leavers / ((opening_headcount + closing_headcount) / 2.0) * 100
+- Early attrition rate (new hires): early_exits / total_hires_in_period * 100 — denominator is total_hires NOT headcount
+- Early exit within N days: DATEDIFF(e.emp_termination_date, j.job_effective_from) BETWEEN 0 AND N (join v_pbi_employee_v1 e on employee_key, filter e.emp_status='Terminated')
+- Job title: filter on termination event's job_job_title (e.g. term.job_job_title='Software Engineer' where term is Employment Terminated event)
+- Gender breakdown as of D: SELECT COALESCE(NULLIF(TRIM(emp_gender),''),'Unknown') AS Gender, COUNT(*) AS Headcount FROM v_pbi_employee_v1 e INNER JOIN (SELECT employee_key FROM v_pbi_job_state_change_v1 WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) j ON e.employee_key=j.employee_key WHERE e.emp_status='Active' GROUP BY Gender ORDER BY Headcount DESC
 - Timing buckets MUST use: '0-30 days', '31-60 days', '61-90 days' (include " days")
 
 MANDATORY FINAL STEP — you MUST run this shell command to write the results (just printing is NOT enough):
