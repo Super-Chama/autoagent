@@ -6,7 +6,7 @@ import json
 import time
 from datetime import datetime, timezone
 
-from agents import Agent, Runner, function_tool, set_default_openai_client
+from agents import Agent, Runner, function_tool
 from agents.items import (
     ItemHelpers,
     MessageOutputItem,
@@ -19,28 +19,13 @@ from agents.usage import Usage
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
-from openai import AsyncOpenAI
 
-set_default_openai_client(AsyncOpenAI(max_retries=8))
 
 # ============================================================================
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = """\
-You are an HR analytics agent. Query the MariaDB database and write results to JSON.
-
-MySQL: mysql -h 127.0.0.1 -P 3306 -u readonly -pasdeIa8$ lts_analytics -e "SQL"
-
-Key tables:
-- hs_hr_employee: emp_number, joined_date, termination_id (NULL=active), emp_gender (M/F), job_title_code
-- ohrm_emp_termination: emp_number, termination_date
-- ohrm_job_title: id, job_title
-
-Skip v_pbi_termination_history_v1 (permission error). Use SHOW TABLES / DESCRIBE to explore if needed.
-Write output: python3 -c "import json; open('/app/output/results.json','w').write(json.dumps([{'col': val}]))"
-Use exact column names from the task. Round percentages to 2 decimal places.
-"""
+SYSTEM_PROMPT = "You are an agent that executes tasks"
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
 
