@@ -26,7 +26,7 @@ from harbor.models.agent.context import AgentContext
 # ============================================================================
 
 SYSTEM_PROMPT = "You are an agent that executes tasks"
-MODEL = "gpt-5-mini"
+MODEL = "gpt-4.1-mini"
 MAX_TURNS = 30
 
 
