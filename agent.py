@@ -45,10 +45,10 @@ Key SQL patterns:
 - Job title filter in v_pbi_job_state_change_v1: job_job_title = 'exact title'
 - Timing buckets MUST use: '0-30 days', '31-60 days', '61-90 days' (include " days")
 
-Output:
-- Write: python3 -c "import json; open('/app/output/results.json','w').write(json.dumps([{...}]))"
-- Use exact column names from the task. Do NOT add extra columns.
-- Round percentages to 2 decimal places.
+MANDATORY FINAL STEP — you MUST run this shell command to write the results (just printing is NOT enough):
+  python3 -c "import json; open('/app/output/results.json','w').write(json.dumps([{'col': val, ...}]))"
+Then verify: cat /app/output/results.json
+Use exact column names from the task. Do NOT add extra columns. Round percentages to 2 decimal places.
 """
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
