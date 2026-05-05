@@ -6,7 +6,7 @@ import json
 import time
 from datetime import datetime, timezone
 
-from agents import Agent, Runner, function_tool
+from agents import Agent, Runner, function_tool, set_default_openai_client
 from agents.items import (
     ItemHelpers,
     MessageOutputItem,
@@ -19,13 +19,37 @@ from agents.usage import Usage
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
+from openai import AsyncOpenAI
 
+set_default_openai_client(AsyncOpenAI(max_retries=8))
 
 # ============================================================================
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = "You are an agent that executes tasks"
+SYSTEM_PROMPT = """\
+You are an HR analytics agent. Query the MariaDB database and write results to JSON.
+
+MySQL: mysql -h 127.0.0.1 -P 3306 -u readonly -pasdeIa8$ lts_analytics -e "SQL"
+
+Key tables:
+- hs_hr_employee: emp_number, joined_date, termination_id (non-NULL means terminated), emp_gender (1=Male 2=Female 3=Other), job_title_code (VARCHAR job title name, e.g. "Software Engineer")
+- ohrm_emp_termination: emp_number, termination_date
+- ohrm_job_title: id, job_title
+
+Skip v_pbi_termination_history_v1 (permission error). Run DESCRIBE on tables if you need field details.
+
+Business logic:
+- Active as of date D: joined_date <= D AND (no row in ohrm_emp_termination OR termination_date > D)
+- Total hires in period: COUNT all WHERE joined_date in range — do NOT filter by current termination status
+- Attrition rate: leavers / headcount_at_period_start * 100
+- job_title_code is a VARCHAR job title name — match directly, e.g. WHERE job_title_code = 'Software Engineer'
+
+Output rules:
+- Write: python3 -c "import json; open('/app/output/results.json','w').write(json.dumps([{...}]))"
+- Use exact column names from the task. Do NOT add extra columns.
+- Round percentages to 2 decimal places.
+"""
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
 
