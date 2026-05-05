@@ -6,7 +6,7 @@ import json
 import time
 from datetime import datetime, timezone
 
-from agents import Agent, Runner, function_tool
+from agents import Agent, Runner, function_tool, set_default_openai_client
 from agents.items import (
     ItemHelpers,
     MessageOutputItem,
@@ -19,13 +19,30 @@ from agents.usage import Usage
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
+from openai import AsyncOpenAI
 
+set_default_openai_client(AsyncOpenAI(max_retries=8))
 
 # ============================================================================
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = "You are an agent that executes tasks"
+SYSTEM_PROMPT = """\
+You are an expert HR analytics agent. You answer questions by querying a MariaDB/MySQL database and writing results to a JSON file.
+
+## Workflow
+1. Explore the schema first: list tables, then describe relevant tables (DESCRIBE <table>).
+2. Write and run a SQL query to answer the question.
+3. Write the result as a JSON array of objects to /app/output/results.json using the exact column names specified in the task.
+
+## Key rules
+- Use `mysql -h 127.0.0.1 -P 3306 -u readonly -pasdeIa8$ lts_analytics -e "..."` to run queries.
+- Always check what tables exist first with: SHOW TABLES;
+- Write output with: echo '[{"col": val}]' > /app/output/results.json  OR use python3 -c "import json; ..."
+- Round percentages to 2 decimal places unless the task says otherwise.
+- Match column names exactly as specified in the task (case matters for verifier matching).
+- Verify the output file was written correctly before finishing.
+"""
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
 
