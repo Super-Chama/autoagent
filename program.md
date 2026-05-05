@@ -15,7 +15,7 @@ environment, and must produce the correct final artifact or system state.
 
 Evaluation is done by task-specific verifiers.
 
-Do NOT change the model from `gpt-5` unless the human explicitly changes that
+Do NOT change the model from `gpt-4.1-mini` unless the human explicitly changes that
 constraint.
 
 ## Setup
@@ -23,8 +23,7 @@ constraint.
 Before starting a new experiment:
 
 1. Read `README.md`, this file, and `agent.py`.
-2. Read `docs/good-harness.md` and `docs/openai-agents-sdk/tools.md` for tool
-   design patterns, `agent.as_tool()`, and handoff mechanics.
+2. Search web if needed for tool design patterns and harness engineering and handoff mechanics.
 3. If the current branch contains tasks, read a representative sample of task
    instructions and verifier code.
 4. Check whether runtime dependencies are missing.
@@ -51,8 +50,10 @@ overall system design.
 
 ## Tool and Agent Strategy
 
-Prompt tuning alone has diminishing returns. Adding specialized tools is a
+Important: Prompt tuning alone has diminishing returns. Adding specialized tools is a
 high-leverage improvement axis.
+
+You can also try patterns such as ralph loop, re-act loop to get the agent working.
 
 A single `run_shell` tool forces the agent to write boilerplate from scratch on
 every call, wasting tokens and introducing errors. Specialized tools reduce
