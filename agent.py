@@ -37,15 +37,19 @@ Use these Power BI views (accessible to readonly user):
 - v_pbi_employee_v1: employee_key, emp_gender ('Male'/'Female'/'Other'/'Unknown'), emp_status ('Active'/'Terminated'), emp_termination_date
 
 Key SQL patterns:
-- Leavers in period: COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
+- Leavers (for attrition rate): COUNT(*) WHERE job_event='Employment Terminated' AND job_effective_from >= DATE_ADD('period_start', INTERVAL 1 DAY) AND job_effective_from <= DATE_ADD('period_end', INTERVAL 1 DAY)
+- Leavers (simple count, e.g. "how many left in 2024"): COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
 - Hires in period: COUNT(DISTINCT employee_key) WHERE job_event='Joined' AND job_effective_from >= 'Y-01-01' AND job_effective_from < 'Y+1-01-01'
-- Historical active headcount as of date D (for opening/closing in attrition rate):
+- Headcount as of date D (opening or closing for attrition rate) — use this EXACT pattern:
     SELECT COUNT(*) FROM (
       SELECT j.employee_key, j.job_event FROM v_pbi_job_state_change_v1 j
       INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1
                   WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m
       ON j.employee_key=m.employee_key AND j.job_id=m.max_job_id
     ) t WHERE t.job_event != 'Employment Terminated'
+      AND t.employee_key NOT IN (
+        SELECT employee_key FROM v_pbi_job_state_change_v1
+        WHERE job_event='Employment Terminated' AND job_effective_from = DATE_ADD('D', INTERVAL 1 DAY))
 - Attrition rate: leavers / ((opening_headcount + closing_headcount) / 2.0) * 100
 - Early attrition rate (new hires): early_exits / total_hires_in_period * 100 — denominator is total_hires NOT headcount
 - Early exit within N days: DATEDIFF(e.emp_termination_date, j.job_effective_from) BETWEEN 0 AND N (join v_pbi_employee_v1 e on employee_key, filter e.emp_status='Terminated')
