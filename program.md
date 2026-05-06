@@ -38,7 +38,7 @@ before trying any ideas.
 
 Everything above the `FIXED ADAPTER BOUNDARY` comment in `agent.py`:
 
-- `SYSTEM_PROMPT`, `MODEL`, `MAX_TURNS` — agent configuration
+- `SYSTEM_PROMPT`, `MAX_TURNS` — agent configuration (Important: DO NOT CHANGE THE MODEL EVER)
 - `create_tools(environment)` — add, remove, or modify tools
 - `create_agent(environment)` — change agent construction, add handoffs or
   sub-agents via `agent.as_tool()`
