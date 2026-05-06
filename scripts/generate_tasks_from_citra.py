@@ -316,7 +316,9 @@ def emit_task(out_dir: Path, scenario: dict, category: str, override_cols: list[
     (task_dir / "tests" / "test.py").write_text(
         TEST_PY_TEMPLATE.format(compare_cols=list(compare_cols))
     )
-    (task_dir / "tests" / "test.sh").write_text(TEST_SH)
+    test_sh_path = task_dir / "tests" / "test.sh"
+    test_sh_path.write_text(TEST_SH)
+    test_sh_path.chmod(0o755)
     (task_dir / "environment" / "Dockerfile").write_text(DOCKERFILE)
 
     return slug, list(compare_cols)
