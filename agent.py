@@ -27,10 +27,15 @@ from harbor.models.agent.context import AgentContext
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL database and write results to /app/output/results.json.
+SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query MySQL and write results to /app/output/results.json.
 
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
-Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
+
+For SQL with backtick column names (like `Attrition Rate (%)`), write to file to avoid shell quoting issues:
+  cat > /tmp/q.sql << 'ENDSQL'
+  SELECT ... AS `Column Name (%)` FROM ...
+  ENDSQL
+  mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics < /tmp/q.sql
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -38,7 +43,7 @@ KEY VIEWS (always use views, not raw tables):
 - v_pbi_location_v1: location_key, loc_name
 - v_pbi_termination_history_v1: employee_key, termination_date, termination_reason
 
-CURRENT HEADCOUNT (active as of today):
+CURRENT HEADCOUNT (use emp_status='Active'):
   FROM v_pbi_job_state_change_v1 jsc
   INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1
               WHERE CURDATE() BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m
@@ -46,26 +51,38 @@ CURRENT HEADCOUNT (active as of today):
   INNER JOIN v_pbi_employee_v1 e ON jsc.employee_key = e.employee_key
   WHERE e.emp_status = 'Active'
 
-HEADCOUNT AT DATE D (for opening/closing headcount):
-  (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1
-   WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m
-  -- Filter: WHERE job_event <> 'Employment Terminated'
-  -- AND employee_key NOT IN (SELECT employee_key FROM v_pbi_job_state_change_v1
-  --   WHERE job_event = 'Employment Terminated' AND job_effective_from = DATE_ADD('D', INTERVAL 1 DAY))
+HISTORICAL HEADCOUNT AT DATE D (NEVER use emp_status='Active' — employees may have left since then):
+  FROM (
+    SELECT j.employee_key, j.job_event
+    FROM v_pbi_job_state_change_v1 j
+    INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1
+                WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m
+      ON j.employee_key = m.employee_key AND j.job_id = m.max_job_id
+  ) snap
+  WHERE snap.job_event <> 'Employment Terminated'
+  AND snap.employee_key NOT IN (
+    SELECT employee_key FROM v_pbi_job_state_change_v1
+    WHERE job_event = 'Employment Terminated' AND job_effective_from = DATE_ADD('D', INTERVAL 1 DAY))
 
-LEAVERS IN PERIOD [start_date, end_date]:
+LEAVERS IN PERIOD [start, end]:
   WHERE job_event = 'Employment Terminated'
-  AND job_effective_from >= DATE_ADD('start_date', INTERVAL 1 DAY)
-  AND job_effective_from <= DATE_ADD('end_date', INTERVAL 1 DAY)
+  AND job_effective_from >= DATE_ADD('start', INTERVAL 1 DAY)
+  AND job_effective_from <= DATE_ADD('end', INTERVAL 1 DAY)
+
+CURRENT PERIOD (when no explicit date given):
+  If QUARTER(CURDATE())=1: previous year Jan 1 to Dec 31
+  Otherwise: current year Jan 1 to CURDATE()
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
 
-EARLY ATTRITION: tenure_days = DATEDIFF(DATE_SUB(term.job_effective_from, INTERVAL 1 DAY), join_date)
+EARLY ATTRITION: tenure_days = DATEDIFF(DATE_SUB(term.job_effective_from, INTERVAL 1 DAY), cohort_join_date)
   New hire events: job_event IN ('Joined', 'Employment Activated')
-  Voluntary reasons: 'Resigned', 'Resigned - Self Proposed', 'Retired' (in v_pbi_termination_history_v1)
+  Voluntary reasons: termination_reason IN ('Resigned', 'Resigned - Self Proposed', 'Retired')
 
-ALWAYS SAVE RESULTS (last step, required):
-  mkdir -p /app/output && python3 -c "import json; data=[{'col': val}]; open('/app/output/results.json','w').write(json.dumps(data))"
+NULL handling: COALESCE(NULLIF(TRIM(col), ''), 'Unknown') for categorical columns
+
+ALWAYS SAVE RESULTS (last step):
+  mkdir -p /app/output && python3 -c "import json; data=[...]; open('/app/output/results.json','w').write(json.dumps(data))"
 """
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
