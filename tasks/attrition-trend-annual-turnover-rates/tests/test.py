@@ -3,7 +3,7 @@
 import json, sys, os
 
 REWARD_FILE = "/logs/verifier/reward.txt"
-COMPARE_COLS = ['period_year', 'leavers']
+COMPARE_COLS = ['period_year', 'attrition_rate_pct', 'leavers']
 
 
 def write_reward(score: float):

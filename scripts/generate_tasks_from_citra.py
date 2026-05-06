@@ -59,7 +59,10 @@ ALLOWLIST: list[tuple[str, str, list[str] | None]] = [
     # --- Attrition trend over time -------------------------------------
     ("golden_attrition_trend_last_5_years",           "attrition-trend",    None),
     ("golden_attrition_trend_this_year_vs_last_year", "attrition-trend",    None),
-    ("golden_attrition_trend_annual_turnover_rates",  "attrition-trend",    None),
+    # Citra's [period_year, leavers] doesn't cover the rate, but the question
+    # literally asks for "annual turnover rates" — without attrition_rate_pct
+    # the agent could submit wrong rates and still score 1.0.
+    ("golden_attrition_trend_annual_turnover_rates",  "attrition-trend",    ["period_year", "attrition_rate_pct", "leavers"]),
 
     # --- Attrition with single filter ----------------------------------
     ("golden_attrition_filtered_us_office_2024",      "attrition-filtered", None),

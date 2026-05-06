@@ -12,7 +12,7 @@ attrition-compare-by-job-title-2025	attrition-compare	Job Title,Attrition Rate (
 attrition-compare-by-employment-status	attrition-compare	Employment Status,Attrition Rate (%)
 attrition-trend-last-5-years	attrition-trend	period_year,leavers
 attrition-trend-this-year-vs-last-year	attrition-trend	period_year,attrition_rate_pct,leavers
-attrition-trend-annual-turnover-rates	attrition-trend	period_year,leavers
+attrition-trend-annual-turnover-rates	attrition-trend	period_year,attrition_rate_pct,leavers
 attrition-filtered-us-office-2024	attrition-filtered	attrition_rate_pct,leavers
 attrition-filtered-sales-dept-2024	attrition-filtered	attrition_rate_pct,leavers
 gender-breakdown	headcount	Gender,Headcount
