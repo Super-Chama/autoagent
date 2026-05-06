@@ -1,0 +1,31 @@
+slug	category	compare_cols
+attrition-rate-2024	attrition-single	attrition_rate_pct,leavers
+attrition-rate-q3-2024	attrition-single	attrition_rate_pct,leavers
+attrition-rate-this-year	attrition-single	attrition_rate_pct,leavers
+attrition-rate-last-12-months	attrition-single	attrition_rate_pct,leavers
+attrition-rate-december-2025	attrition-single	attrition_rate_pct,leavers
+voluntary-attrition-2024	attrition-single	attrition_rate_pct,leavers
+attrition-synonym-turnover-2024	attrition-single	attrition_rate_pct,leavers
+attrition-compare-by-department	attrition-compare	Department,Attrition Rate (%)
+attrition-compare-by-location-2024	attrition-compare	Location,Attrition Rate (%)
+attrition-compare-by-job-title-2025	attrition-compare	Job Title,Attrition Rate (%)
+attrition-compare-by-employment-status	attrition-compare	Employment Status,Attrition Rate (%)
+attrition-trend-last-5-years	attrition-trend	period_year,leavers
+attrition-trend-this-year-vs-last-year	attrition-trend	period_year,attrition_rate_pct,leavers
+attrition-trend-annual-turnover-rates	attrition-trend	period_year,leavers
+attrition-filtered-us-office-2024	attrition-filtered	attrition_rate_pct,leavers
+attrition-filtered-sales-dept-2024	attrition-filtered	attrition_rate_pct,leavers
+gender-breakdown	headcount	Gender,Headcount
+male-joiners-this-year-ytd	headcount	count
+early-attrition-30days-2025	new-hire-attrition	early_attrition_rate_pct,early_exits
+early-attrition-90days-2025	new-hire-attrition	early_attrition_rate_pct,early_exits
+early-attrition-by-job-title-2025	new-hire-attrition	early_exit_count
+early-attrition-timing-breakdown	new-hire-attrition	Timing_Bucket,Exits,Percentage_of_Early_Exits
+age-distribution-basic	distribution	Age Band,Headcount
+tenure-distribution-basic	distribution	Tenure Band,Headcount
+geography-distribution-basic	distribution	Location,Headcount
+employment-type-distribution-basic	distribution	Employment Status,Headcount
+marital-status-distribution-basic	distribution	Marital Status,Headcount
+age-distribution-by-department	distribution-multi	Department,Age Band,Headcount
+gender-ratio-trend-last-year	distribution-multi	Period,Gender,Headcount
+early-attrition-trend-by-subunit-location	distribution-multi	Year,Sub Unit,New Hires,Early Exits

@@ -25,4 +25,3 @@ if [ $? -ne 0 ]; then
 fi
 
 python3 /tests/test.py /app/output/results.json /tmp/golden.tsv
-

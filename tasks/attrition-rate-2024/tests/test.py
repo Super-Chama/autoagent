@@ -3,7 +3,7 @@
 import json, sys, os
 
 REWARD_FILE = "/logs/verifier/reward.txt"
-COMPARE_COLS = ["attrition_rate_pct", "leavers"]  
+COMPARE_COLS = ['attrition_rate_pct', 'leavers']
 
 
 def write_reward(score: float):
@@ -64,7 +64,6 @@ def compare(agent_rows: list[dict], golden_rows: list[dict], compare_cols: list[
 
     if agent_keys == golden_keys:
         return 1.0
-    # Partial credit: fraction of golden rows matched
     matched = sum(1 for g in golden_keys if g in agent_keys)
     return round(matched / len(golden_keys), 2)
 

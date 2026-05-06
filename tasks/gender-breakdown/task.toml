@@ -1,0 +1,22 @@
+schema_version = "1.2"
+
+[task]
+name = "citra/gender-breakdown"
+description = "HR Analytics (headcount): Give me the gender breakdown of the organization"
+keywords = ["hr", "analytics", "headcount", "sql"]
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 120.0
+
+[environment]
+memory_mb = 2048
+storage_mb = 20480
+
+[environment.healthcheck]
+command = "mysqladmin -h localhost -u root --socket=/var/run/mysqld/mysqld.sock ping --silent 2>/dev/null || mysqladmin -h 127.0.0.1 -u root ping --silent"
+interval_sec = 5.0
+start_period_sec = 30.0
+retries = 12

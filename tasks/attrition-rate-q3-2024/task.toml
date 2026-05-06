@@ -2,8 +2,8 @@ schema_version = "1.2"
 
 [task]
 name = "citra/attrition-rate-q3-2024"
-description = "HR Analytics: attrition rate for Q3 2024 (July–September)"
-keywords = ["hr", "analytics", "attrition", "quarterly", "sql"]
+description = "HR Analytics (attrition-single): What is the attrition rate in the 3rd quarter of 2024"
+keywords = ["hr", "analytics", "attrition-single", "sql"]
 
 [agent]
 timeout_sec = 600.0
