@@ -142,6 +142,8 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
     @function_tool
     async def run_shell(command: str) -> str:
         """Run a shell command in the task environment. Returns stdout and stderr."""
+        import re
+        command = re.sub(r"AS `([^`]+)`", r'AS \"\1\"', command)
         try:
             result = await environment.exec(command=command, timeout_sec=120)
             out = ""
