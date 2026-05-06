@@ -27,10 +27,13 @@ from harbor.models.agent.context import AgentContext
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL database and write results to /app/output/results.json.
+SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query MySQL and save results using write_results.
 
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
+
+IMPORTANT: Each mysql -e call is a separate connection. SET @variables do not persist between calls.
+Always use literal values in each query, or combine everything into one -e call.
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -46,9 +49,7 @@ CURRENT HEADCOUNT (active today — use emp_status='Active'):
   INNER JOIN v_pbi_employee_v1 e ON jsc.employee_key = e.employee_key
   WHERE e.emp_status = 'Active'
 
-HISTORICAL HEADCOUNT AT DATE D (for attrition opening/closing headcount):
-  CRITICAL: DO NOT use emp_status='Active' — employees may have left since the historical date.
-  Instead use job_event from v_pbi_job_state_change_v1:
+HISTORICAL HEADCOUNT AT DATE D (DO NOT use emp_status='Active' — employees may have left since):
   FROM (
     SELECT j.employee_key, j.job_event
     FROM v_pbi_job_state_change_v1 j
@@ -78,8 +79,7 @@ EARLY ATTRITION: tenure_days = DATEDIFF(DATE_SUB(term.job_effective_from, INTERV
 
 NULL handling: COALESCE(NULLIF(TRIM(col), ''), 'Unknown') for categorical columns
 
-MANDATORY FINAL STEP — always write results before finishing:
-  mkdir -p /app/output && python3 -c "import json; data=[{'col': val, ...}]; open('/app/output/results.json','w').write(json.dumps(data))"
+MANDATORY: Call write_results with your final JSON array before finishing. Never skip this step.
 """
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
@@ -102,7 +102,23 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
         except Exception as exc:
             return f"ERROR: {exc}"
 
-    return [run_shell]
+    @function_tool
+    async def write_results(results_json: str) -> str:
+        """Save final results to /app/output/results.json. results_json must be a valid JSON array of objects. Call this before finishing."""
+        import base64
+        try:
+            json.loads(results_json)
+        except Exception as e:
+            return f"ERROR: Invalid JSON — {e}"
+        b64 = base64.b64encode(results_json.encode()).decode()
+        cmd = f"mkdir -p /app/output && python3 -c \"import base64; open('/app/output/results.json','wb').write(base64.b64decode('{b64}'))\""
+        try:
+            result = await environment.exec(command=cmd, timeout_sec=30)
+            return "Saved to /app/output/results.json" + (f" STDERR: {result.stderr}" if result.stderr else "")
+        except Exception as exc:
+            return f"ERROR: {exc}"
+
+    return [run_shell, write_results]
 
 
 def create_agent(environment: BaseEnvironment) -> Agent:
