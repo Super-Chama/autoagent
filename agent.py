@@ -27,11 +27,10 @@ from harbor.models.agent.context import AgentContext
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL database and save results using write_results.
+SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL database using run_query and save results using write_results.
 
-Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
-Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
-SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted. Use escaped double quotes: AS \"Column Name\" (not AS \`Column Name\`).
+Database: lts_analytics on 127.0.0.1:3306 (user=readonly, password=asdeIa8$)
+Use run_query(sql="SELECT ...") for all database queries. Column aliases with spaces use double quotes: AS "Age Band".
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -140,6 +139,23 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
     """Create tools for the agent. Add new tools here."""
 
     @function_tool
+    async def run_query(sql: str) -> str:
+        """Execute a SQL query against the HR analytics MySQL database. Returns tab-separated results.
+        Write column aliases with spaces using double quotes: AS "Age Band"."""
+        try:
+            safe = " ".join(sql.split()).replace("`", '"').replace('"', '\\"')
+            cmd = f'mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "{safe}"'
+            result = await environment.exec(command=cmd, timeout_sec=120)
+            out = ""
+            if result.stdout:
+                out += result.stdout
+            if result.stderr:
+                out += f"\nSTDERR:\n{result.stderr}" if out else f"STDERR:\n{result.stderr}"
+            return out or "(no output)"
+        except Exception as exc:
+            return f"ERROR: {exc}"
+
+    @function_tool
     async def run_shell(command: str) -> str:
         """Run a shell command in the task environment. Returns stdout and stderr."""
         try:
@@ -169,7 +185,7 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
         except Exception as exc:
             return f"ERROR: {exc}"
 
-    return [run_shell, write_results]
+    return [run_query, run_shell, write_results]
 
 
 def create_agent(environment: BaseEnvironment) -> Agent:
