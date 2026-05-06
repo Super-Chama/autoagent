@@ -31,6 +31,7 @@ SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL data
 
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
+SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted. Use escaped double quotes: AS \"Column Name\" (not AS \`Column Name\`).
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -69,6 +70,15 @@ LEAVERS IN PERIOD [start, end]:
 CURRENT PERIOD (when no explicit date given):
   If QUARTER(CURDATE())=1: previous year (Jan 1 YEAR-1 to Dec 31 YEAR-1)
   Otherwise: current year YTD (Jan 1 YEAR to CURDATE())
+
+TRAILING 12 MONTHS (last 12 complete months):
+  Opening date: DATE_FORMAT(CURDATE() - INTERVAL 12 MONTH, '%Y-%m-01')
+  Closing date: LAST_DAY(CURDATE() - INTERVAL 1 MONTH)
+
+LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
+
+GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-1 and YEAR(CURDATE())).
+  Snapshot: employees active at year-end (YYYY-12-31) with emp_status='Active'.
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
 
