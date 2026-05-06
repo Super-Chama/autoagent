@@ -142,8 +142,11 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
     async def run_query(sql: str) -> str:
         """Execute a SQL query against the HR analytics MySQL database. Returns tab-separated results.
         Write column aliases with spaces using double quotes: AS "Age Band"."""
+        import re
         try:
-            safe = " ".join(sql.split()).replace("`", '"').replace('"', '\\"')
+            no_comments = re.sub(r'--[^\n]*', ' ', sql)
+            no_comments = re.sub(r'#[^\n]*', ' ', no_comments)
+            safe = " ".join(no_comments.split()).replace("`", '"').replace('"', '\\"')
             cmd = f'mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "{safe}"'
             result = await environment.exec(command=cmd, timeout_sec=120)
             out = ""
