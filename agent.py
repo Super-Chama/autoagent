@@ -33,6 +33,11 @@ Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeI
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
 SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted. Use escaped double quotes: AS \"Column Name\" (not AS \`Column Name\`).
 
+SQL WARNINGS:
+- @vars DO NOT persist between separate -e calls. Never SET @var in one call and reference it in another. Use inline expressions directly: IF(QUARTER(CURDATE())=1, CONCAT(YEAR(CURDATE())-1,'-01-01'), CONCAT(YEAR(CURDATE()),'-01-01'))
+- CTEs cannot reference outer-CTE columns in correlated subqueries (no LATERAL). For multi-period queries use UNION ALL with scalar subqueries per period, NOT CTE joins.
+- Always compute ATTRITION RATE inside MySQL: ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2) — never compute it externally.
+
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
 - v_pbi_job_state_change_v1: employee_key, job_id, job_event, job_effective_from, job_effective_to, job_subunit, job_employment_status, job_job_title, job_join_date, location_key
@@ -101,6 +106,7 @@ VOLUNTARY ATTRITION (requires termination reason):
 
 ATTRITION BY SEGMENT (compare by department/job title/location):
   Only include segments where leavers > 0: WHERE COALESCE(l.leavers, 0) > 0
+  Use LEFT JOIN on GROUP BY aggregates — do NOT join a leavers CTE to a headcount CTE (leavers are NOT in closing headcount, so JOIN gives 0).
 
 TIMING BUCKETS (e.g. early attrition breakdown by 0-30/31-60/61-90 days):
   Always include ALL buckets using LEFT JOIN from a static list so 0-exit buckets appear:
