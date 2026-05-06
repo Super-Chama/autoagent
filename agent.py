@@ -143,6 +143,10 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
     async def run_shell(command: str) -> str:
         """Run a shell command in the task environment. Returns stdout and stderr."""
         import re
+        if command.strip().startswith("mysql ") and "\n" in command:
+            command = re.sub(r"--[^\n]*", " ", command)
+            command = re.sub(r"#[^\n]*", " ", command)
+            command = " ".join(command.split())
         command = re.sub(r"AS `([^`]+)`", r'AS \"\1\"', command)
         try:
             result = await environment.exec(command=command, timeout_sec=120)
