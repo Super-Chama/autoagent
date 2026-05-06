@@ -72,9 +72,51 @@ CURRENT PERIOD (when no explicit date given):
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
 
-EARLY ATTRITION: tenure_days = DATEDIFF(DATE_SUB(term.job_effective_from, INTERVAL 1 DAY), cohort_join_date)
-  New hire events: job_event IN ('Joined', 'Employment Activated')
-  Voluntary reasons: termination_reason IN ('Resigned', 'Resigned - Self Proposed', 'Retired')
+EARLY ATTRITION (new hires who leave within N days of joining):
+  Cohort: job_event IN ('Joined', 'Employment Activated'), use job_effective_from as cohort_join_date
+  Termination: join v_pbi_job_state_change_v1 WHERE job_event = 'Employment Terminated'
+    (do NOT use v_pbi_termination_history_v1 for early attrition counts)
+  tenure_days = DATEDIFF(DATE_SUB(term.job_effective_from, INTERVAL 1 DAY), cohort_join_date)
+  Early exit condition: BETWEEN 0 AND N (e.g. BETWEEN 0 AND 30 for 30-day, BETWEEN 0 AND 90 for 90-day)
+
+VOLUNTARY ATTRITION (requires termination reason):
+  Join termination reason via: th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
+    (termination_date is one day BEFORE the job_effective_from of the termination event)
+  FROM v_pbi_job_state_change_v1 j
+  INNER JOIN v_pbi_termination_history_v1 th
+    ON th.employee_key = j.employee_key
+    AND th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
+  WHERE j.job_event = 'Employment Terminated'
+  Voluntary reasons: th.termination_reason IN ('Resigned', 'Resigned - Self Proposed', 'Retired')
+
+ATTRITION BY SEGMENT (compare by department/job title/location):
+  Only include segments where leavers > 0: WHERE COALESCE(l.leavers, 0) > 0
+
+TIMING BUCKETS (e.g. early attrition breakdown by 0-30/31-60/61-90 days):
+  Always include ALL buckets using LEFT JOIN from a static list so 0-exit buckets appear:
+  FROM (SELECT '0-30 days' AS Timing_Bucket, 1 AS sort_order
+        UNION ALL SELECT '31-60 days', 2
+        UNION ALL SELECT '61-90 days', 3) buckets
+  LEFT JOIN (...) t ON buckets.Timing_Bucket = t.Timing_Bucket
+  Use COALESCE(t.Exits, 0) for counts.
+
+AGE BANDS: Under 25 / 25-34 / 35-44 / 45-54 / 55-64 / 65+ / Unknown
+  CASE WHEN emp_dob IS NULL OR emp_dob='0000-00-00' THEN 'Unknown'
+       WHEN TIMESTAMPDIFF(YEAR, emp_dob, CURDATE()) < 25 THEN 'Under 25'
+       WHEN TIMESTAMPDIFF(YEAR, emp_dob, CURDATE()) BETWEEN 25 AND 34 THEN '25-34'
+       ... BETWEEN 35 AND 44 THEN '35-44'
+       ... BETWEEN 45 AND 54 THEN '45-54'
+       ... BETWEEN 55 AND 64 THEN '55-64'
+       WHEN TIMESTAMPDIFF(YEAR, emp_dob, CURDATE()) >= 65 THEN '65+' END
+
+TENURE BANDS: Under 1 / 1-3 / 4-6 / 7-10 / 11-15 / 16+ / Unknown
+  CASE WHEN job_join_date IS NULL OR job_join_date='0000-00-00' THEN 'Unknown'
+       WHEN TIMESTAMPDIFF(YEAR, job_join_date, CURDATE()) < 1 THEN 'Under 1'
+       WHEN TIMESTAMPDIFF(YEAR, job_join_date, CURDATE()) BETWEEN 1 AND 3 THEN '1-3'
+       ... BETWEEN 4 AND 6 THEN '4-6'
+       ... BETWEEN 7 AND 10 THEN '7-10'
+       ... BETWEEN 11 AND 15 THEN '11-15'
+       WHEN TIMESTAMPDIFF(YEAR, job_join_date, CURDATE()) >= 16 THEN '16+' END
 
 NULL handling: COALESCE(NULLIF(TRIM(col), ''), 'Unknown') for categorical columns
 
