@@ -31,7 +31,7 @@ SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL data
 
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
-SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted and break the query. Use snake_case aliases in SQL, then rename in write_results JSON. Example: SQL uses "AS job_title, ... AS attrition_rate_pct", write_results JSON uses {"Job Title": ..., "Attrition Rate (%)": ...}.
+SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted. Use escaped double quotes: AS \"Column Name\" (not AS \`Column Name\`).
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -77,8 +77,8 @@ TRAILING 12 MONTHS (last 12 complete months):
 
 LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
 
-GENDER TREND BY YEAR: Use year numbers as Period labels, e.g. '2025' and '2026' (NOT 'Last Year'/'This Year').
-  Compare headcount at YEAR(CURDATE())-1-12-31 and YEAR(CURDATE())-12-31 year-end snapshots with emp_status='Active'.
+GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-1 and YEAR(CURDATE())).
+  Snapshot: employees active at year-end (YYYY-12-31) with emp_status='Active'.
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
 
@@ -89,16 +89,15 @@ EARLY ATTRITION (new hires who leave within N days of joining):
   tenure_days = DATEDIFF(DATE_SUB(term.job_effective_from, INTERVAL 1 DAY), cohort_join_date)
   Early exit condition: BETWEEN 0 AND N (e.g. BETWEEN 0 AND 30 for 30-day, BETWEEN 0 AND 90 for 90-day)
 
-VOLUNTARY ATTRITION (requires termination reason — ONLY join termination_history when filtering by reason):
-  Join: th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
+VOLUNTARY ATTRITION (requires termination reason):
+  Join termination reason via: th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
+    (termination_date is one day BEFORE the job_effective_from of the termination event)
   FROM v_pbi_job_state_change_v1 j
   INNER JOIN v_pbi_termination_history_v1 th
     ON th.employee_key = j.employee_key
     AND th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
   WHERE j.job_event = 'Employment Terminated'
   Voluntary reasons: th.termination_reason IN ('Resigned', 'Resigned - Self Proposed', 'Retired')
-  IMPORTANT: For general attrition counts (not filtered by reason), do NOT join v_pbi_termination_history_v1.
-  Use only v_pbi_job_state_change_v1 WHERE job_event = 'Employment Terminated'.
 
 ATTRITION BY SEGMENT (compare by department/job title/location):
   Only include segments where leavers > 0: WHERE COALESCE(l.leavers, 0) > 0
