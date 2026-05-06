@@ -31,12 +31,8 @@ SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL data
 
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
-SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted. Use escaped double quotes: AS \"Column Name\" (not AS \`Column Name\`).
-
-SQL WARNINGS:
-- @vars DO NOT persist between separate -e calls. Never SET @var in one call and reference it in another. Use inline expressions directly: IF(QUARTER(CURDATE())=1, CONCAT(YEAR(CURDATE())-1,'-01-01'), CONCAT(YEAR(CURDATE()),'-01-01'))
-- CTEs cannot reference outer-CTE columns in correlated subqueries (no LATERAL). For multi-period queries use UNION ALL with scalar subqueries per period, NOT CTE joins.
-- Always compute ATTRITION RATE inside MySQL: ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2) — never compute it externally.
+SHELL WARNING: Backtick aliases inside -e "..." get shell-interpreted. Use AS \"Column Name\" (not AS \`Column Name\`). In GROUP BY and ORDER BY, use column position numbers (e.g. GROUP BY 1, 2) instead of quoted alias names.
+@vars set in one -e call do NOT persist to the next — embed date values directly in the query, never SET @var in one call and reference it in another.
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -86,6 +82,7 @@ GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-2 and Y
   Snapshot: employees active at year-end (YYYY-12-31) with emp_status='Active'.
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
+Always compute this formula inside MySQL — do not calculate it outside the query.
 
 EARLY ATTRITION (new hires who leave within N days of joining):
   Cohort: job_event IN ('Joined', 'Employment Activated'), use job_effective_from as cohort_join_date
@@ -106,7 +103,7 @@ VOLUNTARY ATTRITION (requires termination reason):
 
 ATTRITION BY SEGMENT (compare by department/job title/location):
   Only include segments where leavers > 0: WHERE COALESCE(l.leavers, 0) > 0
-  Use LEFT JOIN on GROUP BY aggregates — do NOT join a leavers CTE to a headcount CTE (leavers are NOT in closing headcount, so JOIN gives 0).
+  Compute leavers and headcount as independent GROUP BY aggregations joined by segment key. Never join a terminations subquery directly to a headcount subquery (terminated employees are not in closing headcount).
 
 TIMING BUCKETS (e.g. early attrition breakdown by 0-30/31-60/61-90 days):
   Always include ALL buckets using LEFT JOIN from a static list so 0-exit buckets appear:
