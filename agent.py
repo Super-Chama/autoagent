@@ -27,11 +27,10 @@ from harbor.models.agent.context import AgentContext
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL database and save results using write_results.
+SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL database using query_db and save results using write_results.
 
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
-Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
-SHELL WARNING: Backtick aliases (\`Column Name\`) inside -e "..." get shell-interpreted. Use escaped double quotes: AS \"Column Name\" (not AS \`Column Name\`).
+SQL: Use the query_db tool — pass SQL as a plain string. Column aliases with spaces work fine (e.g. `Age Band`, `Attrition Rate (%)`).
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -154,6 +153,37 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
             return f"ERROR: {exc}"
 
     @function_tool
+    async def query_db(sql: str) -> str:
+        """Execute a SQL query against the OrangeHRM database. Returns results as a JSON array of objects."""
+        import base64
+        sql_b64 = base64.b64encode(sql.encode()).decode()
+        inner_script = (
+            "import base64,subprocess,json,sys\n"
+            f"sql=base64.b64decode('{sql_b64}').decode()\n"
+            "r=subprocess.run(['mysql','-h127.0.0.1','-P3306','-ureadonly','-pasdeIa8$','-Dlts_analytics','--batch'],input=sql,capture_output=True,text=True)\n"
+            "if r.returncode!=0 or (not r.stdout.strip() and r.stderr.strip()):\n"
+            "    print('ERROR: '+r.stderr.strip())\n"
+            "    sys.exit(0)\n"
+            "lines=[l for l in r.stdout.split('\\n') if l.strip()]\n"
+            "if not lines:\n"
+            "    print('[]')\n"
+            "    sys.exit(0)\n"
+            "headers=lines[0].split('\\t')\n"
+            "rows=[dict(zip(headers,l.split('\\t'))) for l in lines[1:] if l.strip()]\n"
+            "print(json.dumps(rows))\n"
+        )
+        script_b64 = base64.b64encode(inner_script.encode()).decode()
+        cmd = f"python3 -c \"import base64; exec(base64.b64decode('{script_b64}').decode())\""
+        try:
+            result = await environment.exec(command=cmd, timeout_sec=120)
+            out = result.stdout or ""
+            if result.stderr:
+                out += ("\nSTDERR: " if out else "STDERR: ") + result.stderr
+            return out or "(no results)"
+        except Exception as exc:
+            return f"ERROR: {exc}"
+
+    @function_tool
     async def write_results(results_json: str) -> str:
         """Save final results to /app/output/results.json. results_json must be a valid JSON array of objects. Call this before finishing."""
         import base64
@@ -169,7 +199,7 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
         except Exception as exc:
             return f"ERROR: {exc}"
 
-    return [run_shell, write_results]
+    return [run_shell, query_db, write_results]
 
 
 def create_agent(environment: BaseEnvironment) -> Agent:
