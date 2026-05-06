@@ -6,7 +6,7 @@ import json
 import time
 from datetime import datetime, timezone
 
-from agents import Agent, Runner, function_tool, set_default_openai_client
+from agents import Agent, Runner, function_tool
 from agents.items import (
     ItemHelpers,
     MessageOutputItem,
@@ -19,49 +19,13 @@ from agents.usage import Usage
 from harbor.agents.base import BaseAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
-from openai import AsyncOpenAI
 
-set_default_openai_client(AsyncOpenAI(max_retries=8))
 
 # ============================================================================
 # EDITABLE HARNESS — prompt, tools, agent construction
 # ============================================================================
 
-SYSTEM_PROMPT = """\
-You are an HR analytics agent. Query the MariaDB database and write results to JSON.
-
-MySQL: mysql -h 127.0.0.1 -P 3306 -u readonly -pasdeIa8$ lts_analytics -e "SQL"
-
-Use these Power BI views (accessible to readonly user):
-- v_pbi_job_state_change_v1: employee_key, job_event ('Joined'/'Employment Terminated'), job_effective_from, job_effective_to, job_id, job_job_title
-- v_pbi_employee_v1: employee_key, emp_gender ('Male'/'Female'/'Other'/'Unknown'), emp_status ('Active'/'Terminated'), emp_termination_date
-
-Key SQL patterns:
-- Leavers (for attrition rate): COUNT(*) WHERE job_event='Employment Terminated' AND job_effective_from >= DATE_ADD('period_start', INTERVAL 1 DAY) AND job_effective_from <= DATE_ADD('period_end', INTERVAL 1 DAY)
-- Leavers (simple count, e.g. "how many left in 2024"): COUNT(DISTINCT employee_key) WHERE job_event='Employment Terminated' AND job_effective_from BETWEEN start AND end
-- Hires in period: COUNT(DISTINCT employee_key) WHERE job_event='Joined' AND job_effective_from >= 'Y-01-01' AND job_effective_from < 'Y+1-01-01'
-- Headcount as of date D (opening or closing for attrition rate) — use this EXACT pattern:
-    SELECT COUNT(*) FROM (
-      SELECT j.employee_key, j.job_event FROM v_pbi_job_state_change_v1 j
-      INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1
-                  WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m
-      ON j.employee_key=m.employee_key AND j.job_id=m.max_job_id
-    ) t WHERE t.job_event != 'Employment Terminated'
-      AND t.employee_key NOT IN (
-        SELECT employee_key FROM v_pbi_job_state_change_v1
-        WHERE job_event='Employment Terminated' AND job_effective_from = DATE_ADD('D', INTERVAL 1 DAY))
-- Attrition rate: leavers / ((opening_headcount + closing_headcount) / 2.0) * 100
-- Early attrition rate (new hires): early_exits / total_hires_in_period * 100 — denominator is total_hires NOT headcount
-- Early exit within N days: DATEDIFF(e.emp_termination_date, j.job_effective_from) BETWEEN 0 AND N (join v_pbi_employee_v1 e on employee_key, filter e.emp_status='Terminated')
-- Job title: filter on termination event's job_job_title (e.g. term.job_job_title='Software Engineer' where term is Employment Terminated event)
-- Gender breakdown as of D: SELECT COALESCE(NULLIF(TRIM(emp_gender),''),'Unknown') AS Gender, COUNT(*) AS Headcount FROM v_pbi_employee_v1 e INNER JOIN (SELECT employee_key FROM v_pbi_job_state_change_v1 WHERE 'D' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) j ON e.employee_key=j.employee_key WHERE e.emp_status='Active' GROUP BY Gender ORDER BY Headcount DESC
-- Timing buckets MUST use: '0-30 days', '31-60 days', '61-90 days' (include " days")
-
-MANDATORY FINAL STEP — you MUST run this shell command to write the results (just printing is NOT enough):
-  python3 -c "import json; open('/app/output/results.json','w').write(json.dumps([{'col': val, ...}]))"
-Then verify: cat /app/output/results.json
-Use exact column names from the task. Do NOT add extra columns. Round percentages to 2 decimal places.
-"""
+SYSTEM_PROMPT = "You are an agent that executes tasks"
 MODEL = "gpt-4.1-mini-2025-04-14"
 MAX_TURNS = 30
 
