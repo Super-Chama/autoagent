@@ -8,7 +8,7 @@ import random
 import time
 from datetime import datetime, timezone
 
-from agents import Agent, Runner, function_tool
+from agents import Agent, ModelSettings, Runner, function_tool
 from agents.items import (
     ItemHelpers,
     MessageOutputItem,
@@ -128,14 +128,6 @@ TENURE BANDS: Under 1 / 1-3 / 4-6 / 7-10 / 11-15 / 16+ / Unknown
        ... BETWEEN 11 AND 15 THEN '11-15'
        WHEN TIMESTAMPDIFF(YEAR, job_join_date, CURDATE()) >= 16 THEN '16+' END
 
-ANNUAL MULTI-YEAR TREND (e.g. "last 5 years", "annual turnover rates"):
-  Year scaffold: SELECT YEAR(CURDATE())-5 AS report_year UNION ALL ... UNION ALL SELECT YEAR(CURDATE())-1
-  Opening headcount (Jan 1 of report_year): MAKEDATE(report_year, 1) BETWEEN job_effective_from AND job_effective_to
-  Closing headcount (Dec 31 of report_year): STR_TO_DATE(CONCAT(report_year,'-12-31'),'%Y-%m-%d') BETWEEN job_effective_from AND job_effective_to
-  Historical headcount filter: job_event <> 'Employment Terminated'
-  Annual leavers: GROUP BY YEAR(job_effective_from) spanning DATE_ADD(CONCAT(YEAR(CURDATE())-5,'-01-01'), INTERVAL 1 DAY) to DATE_ADD(CONCAT(YEAR(CURDATE())-1,'-12-31'), INTERVAL 1 DAY)
-  NOTE: MAKEDATE/STR_TO_DATE are for multi-year loops ONLY. Age/tenure use TIMESTAMPDIFF. Single-date snapshots use literal strings.
-
 NULL handling: COALESCE(NULLIF(TRIM(col), ''), 'Unknown') for categorical columns
 
 MANDATORY: Call write_results with your final JSON array before finishing. Never skip this step.
@@ -194,6 +186,7 @@ def create_agent(environment: BaseEnvironment) -> Agent:
         instructions=SYSTEM_PROMPT,
         tools=tools,
         model=MODEL,
+        model_settings=ModelSettings(temperature=0),
     )
 
 
