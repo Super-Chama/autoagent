@@ -77,7 +77,7 @@ TRAILING 12 MONTHS (last 12 complete months):
 
 LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
 
-GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-1 and YEAR(CURDATE())).
+GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-2 and YEAR(CURDATE())-1).
   Snapshot: employees active at year-end (YYYY-12-31) with emp_status='Active'.
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
