@@ -77,9 +77,8 @@ TRAILING 12 MONTHS (last 12 complete months):
 
 LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
 
-GENDER TREND BY YEAR: Two consecutive complete years. Period MUST be a numeric year (e.g., 2024, 2025) — NOT text like 'Previous Year'/'Current Year'.
-  Use: SELECT YEAR(CURDATE())-2 AS Period, ... UNION ALL SELECT YEAR(CURDATE())-1 AS Period, ...
-  Snapshot at year-end: WHERE CONCAT(YEAR(CURDATE())-2, '-12-31') BETWEEN job_effective_from AND job_effective_to AND emp_status='Active'
+GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-2 and YEAR(CURDATE())-1).
+  Snapshot: employees active at year-end (YYYY-12-31) with emp_status='Active'.
 
 ATTRITION RATE = ROUND(100.0 * leavers / NULLIF((opening_hc + closing_hc) / 2.0, 0), 2)
 
