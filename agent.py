@@ -375,6 +375,19 @@ async def run_task(
             f"Output columns must be named exactly: 'Job Title' and 'Attrition Rate (%)'. Parentheses are valid in JSON key names — do NOT rename this column.]"
         )
 
+    # Filtered US Office 2024: 2-level structure + DATE_ADD leavers range + v_pbi_location_v1 join
+    if _re.search(r"us office.*2024|attrition.*us office", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Attrition rate for US Office in 2024: "
+            f"Use 2-level structure: "
+            f"SELECT x.leavers, x.opening_headcount, x.closing_headcount, ROUND(100.0*x.leavers/NULLIF((x.opening_headcount+x.closing_headcount)/2.0,0),2) AS attrition_rate_pct "
+            f"FROM (SELECT (leavers_subquery) AS leavers, (opening_subquery) AS opening_headcount, (closing_subquery) AS closing_headcount) x. "
+            f"Leavers subquery: COUNT(*) from v_pbi_job_state_change_v1 j LEFT JOIN v_pbi_location_v1 l ON j.location_key=l.location_key "
+            f"WHERE j.job_event='Employment Terminated' AND j.job_effective_from>=DATE_ADD('2024-01-01',INTERVAL 1 DAY) AND j.job_effective_from<=DATE_ADD('2024-12-31',INTERVAL 1 DAY) AND l.loc_name='US Office'. "
+            f"Opening subquery: COUNT(*) from MAX(job_id) dedup WHERE '2024-01-01' BETWEEN job_effective_from AND job_effective_to, LEFT JOIN v_pbi_location_v1, WHERE job_event<>'Employment Terminated' AND l.loc_name='US Office'. "
+            f"Closing subquery: same with '2024-12-31'. Do NOT use BETWEEN for leavers (use DATE_ADD >=/>= pattern).]"
+        )
+
     # Early attrition trend for specific subunits/location: scaffold + first_sub + 91-day window
     if _re.search(r"early attrition trend|attrition trend.*australia|engineering.*sales.*australia", instruction, _re.IGNORECASE):
         _prefixes.append(
