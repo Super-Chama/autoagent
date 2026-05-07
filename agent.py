@@ -274,13 +274,20 @@ async def run_task(
             f"Do NOT use 'Previous Year'/'Current Year' labels.]"
         )
 
-    # Compare by employment status: inject current-period dates to survive crash-retry
+    # Compare by employment status: UNION driver (leavers+opening+closing), no CTEs, WHERE leavers>0
     if _re.search(r"attrition by employment status", instruction, _re.IGNORECASE):
         _prefixes.append(
-            f"[Current period: Today={_today} (Q{(_today.month-1)//3+1}). "
-            f"Opening headcount at DATE_FORMAT(CURDATE(),'%Y-01-01') = {_yr}-01-01. "
-            f"Closing headcount at CURDATE() = {_today}. "
-            f"Leavers: DATE_ADD(DATE_FORMAT(CURDATE(),'%Y-01-01'),INTERVAL 1 DAY) to DATE_ADD(CURDATE(),INTERVAL 1 DAY).]"
+            f"[Compare attrition by employment status: "
+            f"DO NOT use CTEs (WITH...AS). Use inline subqueries only. "
+            f"Dynamic dates: opening=IF(QUARTER(CURDATE())=1,DATE(CONCAT(YEAR(CURDATE())-1,'-01-01')),DATE_FORMAT(CURDATE(),'%Y-01-01')), "
+            f"closing=IF(QUARTER(CURDATE())=1,DATE(CONCAT(YEAR(CURDATE())-1,'-12-31')),CURDATE()). "
+            f"Build Employment Status driver as UNION of 3 sources: "
+            f"(1) leavers statuses (job_event='Employment Terminated', job_effective_from>=DATE_ADD(opening,INTERVAL 1 DAY) AND <=DATE_ADD(closing,INTERVAL 1 DAY)), "
+            f"(2) opening headcount statuses (MAX(job_id) dedup WHERE opening BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'), "
+            f"(3) closing headcount statuses (MAX(job_id) dedup WHERE closing BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'). "
+            f"Then LEFT JOIN leavers count l, opening count o, closing count c to this driver. "
+            f"Use COALESCE(NULLIF(TRIM(job_employment_status),''),'Unknown') for status normalization. "
+            f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY 2 DESC, 1 ASC (column positions, NOT alias names).]"
         )
 
     # Voluntary attrition: output ALL 4 columns (agent always omits opening/closing headcount)
@@ -301,12 +308,26 @@ async def run_task(
             "Use scalar subqueries in SELECT (result is 1 row, 4 columns). Do NOT omit opening_headcount and closing_headcount.]"
         )
 
-    # Compare by location 2024: stabilize crash-retry, no termination history join
+    # Compare by location 2024: UNION driver, NOT IN headcount exclusion, JOIN v_pbi_location_v1
     if _re.search(r"attrition by location", instruction, _re.IGNORECASE):
         _prefixes.append(
-            f"[Fixed period: 2024. Opening headcount at '2024-01-01'. Closing at '2024-12-31'. "
-            f"Leavers: DATE_ADD('2024-01-01',INTERVAL 1 DAY) to DATE_ADD('2024-12-31',INTERVAL 1 DAY). "
-            f"Do NOT join v_pbi_termination_history_v1 for leavers count (use job_event='Employment Terminated' only).]"
+            f"[Compare attrition by location 2024: "
+            f"DO NOT use CTEs (WITH...AS). Use inline subqueries only. "
+            f"Fixed dates: opening='2024-01-01', closing='2024-12-31'. "
+            f"Locations from v_pbi_location_v1 (JOIN on location_key -> loc_name). "
+            f"Build Location driver as UNION of 3 sources: "
+            f"(1) leavers locations (v_pbi_job_state_change_v1 j LEFT JOIN v_pbi_location_v1 l ON j.location_key=l.location_key, "
+            f"job_event='Employment Terminated', job_effective_from>=DATE_ADD('2024-01-01',INTERVAL 1 DAY) AND <=DATE_ADD('2024-12-31',INTERVAL 1 DAY)), "
+            f"(2) opening headcount locations (MAX(job_id) dedup at '2024-01-01', job_event<>'Employment Terminated', "
+            f"AND employee_key NOT IN (SELECT employee_key FROM v_pbi_job_state_change_v1 WHERE job_event='Employment Terminated' AND job_effective_from=DATE_ADD('2024-01-01',INTERVAL 1 DAY)), "
+            f"LEFT JOIN v_pbi_location_v1 on location_key), "
+            f"(3) closing headcount locations (MAX(job_id) dedup at '2024-12-31', job_event<>'Employment Terminated', "
+            f"AND employee_key NOT IN (SELECT employee_key FROM v_pbi_job_state_change_v1 WHERE job_event='Employment Terminated' AND job_effective_from=DATE_ADD('2024-12-31',INTERVAL 1 DAY)), "
+            f"LEFT JOIN v_pbi_location_v1 on location_key). "
+            f"Then LEFT JOIN leavers l, opening o, closing c to location driver. "
+            f"Use COALESCE(NULLIF(TRIM(loc_name),''),'Unknown') for location name. "
+            f"Do NOT join v_pbi_termination_history_v1. "
+            f"Filter: WHERE leavers>0. ORDER BY 2 DESC, 1 ASC (column positions, NOT alias names).]"
         )
 
     # Compare by department: correct period (current YTD or prev year if Q1) and correct headcount
