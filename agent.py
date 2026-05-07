@@ -291,6 +291,16 @@ async def run_task(
             f"Filter emp_status='Active'. GROUP BY the same COALESCE expression. ORDER BY Headcount DESC.]"
         )
 
+    # Employment type distribution: COALESCE 'Unknown' (NOT NULL string), dedup+emp_status='Active'
+    if _re.search(r"employment type breakdown|employment.*type.*distribution|employment type.*workforce", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Employment type distribution: Use COALESCE(NULLIF(TRIM(job_employment_status),''),'Unknown') AS 'Employment Status' "
+            f"(NOT the string 'NULL' — use 'Unknown' for missing values). "
+            f"Use MAX(job_id) dedup WHERE CURDATE() BETWEEN job_effective_from AND job_effective_to, "
+            f"INNER JOIN v_pbi_employee_v1 WHERE emp_status='Active'. "
+            f"GROUP BY the same COALESCE expression. ORDER BY Headcount DESC.]"
+        )
+
     # Gender ratio: dedup+COALESCE+emp_status='Active' needed for correct headcount
     if _re.search(r"male.{0,10}female|gender.*ratio", instruction, _re.IGNORECASE):
         _prefixes.append(
