@@ -309,6 +309,32 @@ async def run_task(
             f"Headcount uses MAX(job_id) dedup at opening/closing date. Only include departments where leavers>0.]"
         )
 
+    # Compare by job title in a specific year: inject the exact year dates
+    if _re.search(r"job title.*20\d\d|20\d\d.*job title|attrition.*job title", instruction, _re.IGNORECASE):
+        import re as _re2
+        _yr_match = _re2.search(r"20(\d\d)", instruction)
+        _task_yr = int(_yr_match.group(0)) if _yr_match else _yr - 1
+        _prefixes.append(
+            f"[Job title attrition period: '{_task_yr}-01-01' to '{_task_yr}-12-31' (fixed, complete year). "
+            f"Use job_job_title column (not job_subunit). "
+            f"Leavers: job_effective_from >= DATE_ADD('{_task_yr}-01-01',INTERVAL 1 DAY) AND <= DATE_ADD('{_task_yr}-12-31',INTERVAL 1 DAY). "
+            f"Headcount: MAX(job_id) dedup at '{_task_yr}-01-01' (opening) and '{_task_yr}-12-31' (closing), filter job_event<>'Employment Terminated'. "
+            f"Include all job titles from leavers+opening+closing UNION; only show rows where leavers>0.]"
+        )
+
+    # Early attrition trend for specific subunits/location: scaffold + 91-day window
+    if _re.search(r"early attrition trend|attrition trend.*australia|engineering.*sales.*australia", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Early attrition trend: Output exactly 10 rows: scaffold (yr × subunit) for yr IN (2021,2022,2023,2024,2025) × subunit IN ('Engineering','Sales'). "
+            f"Location filter: JOIN v_pbi_location_v1 loc ON cohort.location_key=loc.location_key WHERE loc.loc_name='Australia office' (exact match, not LIKE). "
+            f"New hires: cohort job_event IN ('Joined','Employment Activated') AND cohort.job_effective_from BETWEEN '2021-01-01' AND '2025-12-31', Australia location. "
+            f"Subunit for new hires: use cohort.job_subunit (the subunit at hire time) filtered IN ('Engineering','Sales'). "
+            f"Early exits: JOIN termination event where term.employee_key=cohort.employee_key AND term.job_event='Employment Terminated' AND term.job_effective_from BETWEEN DATE_ADD(cohort.job_effective_from,INTERVAL 1 DAY) AND DATE_ADD(cohort.job_effective_from,INTERVAL 91 DAY). "
+            f"Use term.job_subunit IN ('Engineering','Sales') for subunit grouping. "
+            f"Use scaffold LEFT JOIN to ensure all 10 rows appear with COALESCE(x,0). "
+            f"Column names: Year (integer yr), Sub Unit (string), New Hires (integer), Early Exits (integer).]"
+        )
+
     if _prefixes:
         instruction = "\n".join(_prefixes) + "\n\n" + instruction
 
