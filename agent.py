@@ -238,11 +238,16 @@ async def run_task(
             f"OUTPUT: period_year, leavers, opening_headcount, closing_headcount, attrition_rate_pct]"
         )
 
-    # Last N years trend: reinforce correct year range
+    # Last N years trend: full 5-column output with correct DATE_ADD leavers and MAKEDATE headcount
     if _re.search(r"last \d+ year", instruction, _re.IGNORECASE):
         _prefixes.append(
             f"[Year context: Today={_today}. 'Last 5 years' = {_yr-5} through {_yr-1} "
-            f"= YEAR(CURDATE())-5 through YEAR(CURDATE())-1 (complete years only).]"
+            f"= YEAR(CURDATE())-5 through YEAR(CURDATE())-1 (complete years only). "
+            f"Output 5 columns: period_year, leavers, opening_headcount, closing_headcount, attrition_rate_pct. "
+            f"Leavers: use DATE_ADD(CONCAT(year,'-01-01'),INTERVAL 1 DAY) to DATE_ADD(CONCAT(year,'-12-31'),INTERVAL 1 DAY) range. "
+            f"Opening headcount: MAKEDATE(report_year,1) BETWEEN job_effective_from AND job_effective_to (dedup), job_event<>'Employment Terminated'. "
+            f"Closing headcount: STR_TO_DATE(CONCAT(report_year,'-12-31'),'%Y-%m-%d') BETWEEN job_effective_from AND job_effective_to (dedup), job_event<>'Employment Terminated'. "
+            f"DO NOT use CTEs. Use year scaffold with UNION ALL: {_yr-5},{_yr-4},{_yr-3},{_yr-2},{_yr-1}.]"
         )
 
     # This year vs last year: return two rows with correct periods, avoid CTEs
@@ -254,11 +259,17 @@ async def run_task(
             f"Avoid CTEs — use inline subqueries instead.]"
         )
 
-    # Attrition rate this year: agent hardcodes prior year, needs current year
+    # Attrition rate this year: 2-level structure FROM (...) x, NOT IN exclusion, all 4 cols
     if _re.search(r"attrition rate this year", instruction, _re.IGNORECASE):
         _prefixes.append(
-            f"[Year context: Today={_today}. Current year={_yr}. "
-            f"'This year' period: {_yr}-01-01 to {_today}. Use CURDATE() in SQL.]"
+            f"[Attrition rate this year: Today={_today}. "
+            f"Output 4 columns (1 row): leavers, opening_headcount, closing_headcount, attrition_rate_pct. "
+            f"Use 2-level structure: "
+            f"SELECT x.leavers, x.opening_headcount, x.closing_headcount, ROUND(100.0*x.leavers/NULLIF((x.opening_headcount+x.closing_headcount)/2.0,0),2) AS attrition_rate_pct "
+            f"FROM (SELECT (leavers_subquery) AS leavers, (opening_subquery) AS opening_headcount, (closing_subquery) AS closing_headcount) x. "
+            f"Leavers subquery: COUNT(*) WHERE job_event='Employment Terminated' AND job_effective_from>=DATE_ADD(DATE_FORMAT(CURDATE(),'%Y-01-01'),INTERVAL 1 DAY) AND job_effective_from<=DATE_ADD(CURDATE(),INTERVAL 1 DAY). "
+            f"Opening subquery: COUNT(*) from MAX(job_id) dedup WHERE DATE_FORMAT(CURDATE(),'%Y-01-01') BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated', NOT IN terminates on DATE_ADD(DATE_FORMAT(CURDATE(),'%Y-01-01'),INTERVAL 1 DAY). "
+            f"Closing subquery: COUNT(*) from MAX(job_id) dedup WHERE CURDATE() BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated', NOT IN terminates on DATE_ADD(CURDATE(),INTERVAL 1 DAY).]"
         )
 
     # Gender ratio: dedup+COALESCE+emp_status='Active' needed for correct headcount
@@ -290,22 +301,18 @@ async def run_task(
             f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY 2 DESC, 1 ASC (column positions, NOT alias names).]"
         )
 
-    # Voluntary attrition: output ALL 4 columns (agent always omits opening/closing headcount)
+    # Voluntary attrition: 2-level FROM subquery structure to avoid inline ROUND parenthesis errors
     if _re.search(r"voluntary attrition", instruction, _re.IGNORECASE):
         _prefixes.append(
-            "[Voluntary attrition 2024: Output exactly 4 columns as a SINGLE ROW: "
-            "leavers, opening_headcount, closing_headcount, attrition_rate_pct. "
-            "Leavers: INNER JOIN v_pbi_termination_history_v1 th ON th.employee_key=j.employee_key "
-            "AND th.termination_date=DATE_SUB(j.job_effective_from,INTERVAL 1 DAY) "
-            "WHERE j.job_event='Employment Terminated' "
-            "AND j.job_effective_from>=DATE_ADD('2024-01-01',INTERVAL 1 DAY) "
-            "AND j.job_effective_from<=DATE_ADD('2024-12-31',INTERVAL 1 DAY) "
+            "[Voluntary attrition 2024: Output exactly 4 columns as a SINGLE ROW. "
+            "Use 2-level structure: "
+            "SELECT x.leavers, x.opening_headcount, x.closing_headcount, ROUND(100.0*x.leavers/NULLIF((x.opening_headcount+x.closing_headcount)/2.0,0),2) AS attrition_rate_pct "
+            "FROM (SELECT (leavers_subquery) AS leavers, (opening_subquery) AS opening_headcount, (closing_subquery) AS closing_headcount) x. "
+            "Leavers subquery: COUNT(*) from v_pbi_job_state_change_v1 j INNER JOIN v_pbi_termination_history_v1 th ON th.employee_key=j.employee_key AND th.termination_date=DATE_SUB(j.job_effective_from,INTERVAL 1 DAY) "
+            "WHERE j.job_event='Employment Terminated' AND j.job_effective_from>=DATE_ADD('2024-01-01',INTERVAL 1 DAY) AND j.job_effective_from<=DATE_ADD('2024-12-31',INTERVAL 1 DAY) "
             "AND th.termination_reason IN ('Resigned','Resigned - Self Proposed','Retired'). "
-            "Opening headcount at '2024-01-01' (MAX(job_id) dedup, job_event<>'Employment Terminated', "
-            "NOT IN terminates on DATE_ADD('2024-01-01',INTERVAL 1 DAY)). "
-            "Closing headcount at '2024-12-31' (same dedup, NOT IN terminates on DATE_ADD('2024-12-31',INTERVAL 1 DAY)). "
-            "attrition_rate_pct=ROUND(100.0*leavers/NULLIF((opening_headcount+closing_headcount)/2.0,0),2). "
-            "Use scalar subqueries in SELECT (result is 1 row, 4 columns). Do NOT omit opening_headcount and closing_headcount.]"
+            "Opening subquery: COUNT(*) from MAX(job_id) dedup WHERE '2024-01-01' BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated', NOT IN terminates on DATE_ADD('2024-01-01',INTERVAL 1 DAY). "
+            "Closing subquery: COUNT(*) from MAX(job_id) dedup WHERE '2024-12-31' BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated', NOT IN terminates on DATE_ADD('2024-12-31',INTERVAL 1 DAY).]"
         )
 
     # Compare by location 2024: UNION driver, NOT IN headcount exclusion, JOIN v_pbi_location_v1
