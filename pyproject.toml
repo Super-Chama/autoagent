@@ -10,3 +10,8 @@ dependencies = [
     "numpy",
     "harbor",
 ]
+
+[dependency-groups]
+dev = [
+    "matplotlib>=3.10.9",
+]
