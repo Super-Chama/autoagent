@@ -32,6 +32,7 @@ SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL data
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
 SHELL WARNING: Backtick aliases inside -e "..." get shell-interpreted. Use AS "Column Name" (not AS `Column Name`). In GROUP BY and ORDER BY, use column position numbers (e.g. GROUP BY 1, 2) instead of quoted alias names.
+SQL WARNING: Do NOT use CTEs (WITH ... AS). Use UNION ALL or subqueries instead — CTEs cause MariaDB compatibility errors in this environment.
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -74,12 +75,6 @@ CURRENT PERIOD (when no explicit date given):
 TRAILING 12 MONTHS (last 12 complete months):
   Opening date: DATE_FORMAT(CURDATE() - INTERVAL 12 MONTH, '%Y-%m-01')
   Closing date: LAST_DAY(CURDATE() - INTERVAL 1 MONTH)
-
-LAST N YEARS (annual trend, multi-year report):
-  Use YEAR(CURDATE())-N through YEAR(CURDATE())-1 (complete calendar years only).
-  NEVER include the current year (YEAR(CURDATE())) — it is incomplete.
-  Example scaffold for last 5 years:
-    SELECT YEAR(CURDATE())-5 AS yr UNION ALL SELECT YEAR(CURDATE())-4 UNION ALL SELECT YEAR(CURDATE())-3 UNION ALL SELECT YEAR(CURDATE())-2 UNION ALL SELECT YEAR(CURDATE())-1
 
 LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
 
