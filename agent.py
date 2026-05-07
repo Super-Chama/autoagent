@@ -283,6 +283,14 @@ async def run_task(
             f"Closing subquery: COUNT(*) from MAX(job_id) dedup WHERE CURDATE() BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated', NOT IN terminates on DATE_ADD(CURDATE(),INTERVAL 1 DAY).]"
         )
 
+    # Gender breakdown: COALESCE 'Unknown' (NOT NULL string), emp_status='Active'
+    if _re.search(r"gender breakdown|breakdown.*gender|gender.*distribution", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Gender breakdown: Use COALESCE(NULLIF(TRIM(emp_gender),''),'Unknown') AS Gender "
+            f"(NOT the string 'NULL' — use the word 'Unknown' for missing values). "
+            f"Filter emp_status='Active'. GROUP BY the same COALESCE expression. ORDER BY Headcount DESC.]"
+        )
+
     # Gender ratio: dedup+COALESCE+emp_status='Active' needed for correct headcount
     if _re.search(r"male.{0,10}female|gender.*ratio", instruction, _re.IGNORECASE):
         _prefixes.append(
@@ -296,20 +304,26 @@ async def run_task(
             f"Do NOT use 'Previous Year'/'Current Year' labels.]"
         )
 
-    # Compare by employment status: UNION driver (leavers+opening+closing), no CTEs, WHERE leavers>0
+    # Compare by employment status: UNION driver with concrete dates to avoid opening/closing confusion
     if _re.search(r"attrition by employment status", instruction, _re.IGNORECASE):
+        _q = (_today.month - 1) // 3 + 1
+        if _q == 1:
+            _emp_open = f"{_yr-1}-01-01"; _emp_close = f"{_yr-1}-12-31"
+        else:
+            _emp_open = f"{_yr}-01-01"; _emp_close = str(_today)
         _prefixes.append(
-            f"[Compare attrition by employment status: "
+            f"[Compare attrition by employment status: Today={_today} (Q{_q}). "
             f"DO NOT use CTEs (WITH...AS). Use inline subqueries only. "
-            f"Dynamic dates: opening=IF(QUARTER(CURDATE())=1,DATE(CONCAT(YEAR(CURDATE())-1,'-01-01')),DATE_FORMAT(CURDATE(),'%Y-01-01')), "
-            f"closing=IF(QUARTER(CURDATE())=1,DATE(CONCAT(YEAR(CURDATE())-1,'-12-31')),CURDATE()). "
-            f"Build Employment Status driver as UNION of 3 sources: "
-            f"(1) leavers statuses (job_event='Employment Terminated', job_effective_from>=DATE_ADD(opening,INTERVAL 1 DAY) AND <=DATE_ADD(closing,INTERVAL 1 DAY)), "
-            f"(2) opening headcount statuses (MAX(job_id) dedup WHERE opening BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'), "
-            f"(3) closing headcount statuses (MAX(job_id) dedup WHERE closing BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'). "
-            f"Then LEFT JOIN leavers count l, opening count o, closing count c to this driver. "
-            f"Use COALESCE(NULLIF(TRIM(job_employment_status),''),'Unknown') for status normalization. "
-            f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY 2 DESC, 1 ASC (column positions, NOT alias names).]"
+            f"CONCRETE dates: opening='{_emp_open}', closing='{_emp_close}'. "
+            f"Build Employment Status driver as UNION of 3 distinct sources: "
+            f"(1) leavers statuses (job_event='Employment Terminated', job_effective_from>=DATE_ADD('{_emp_open}',INTERVAL 1 DAY) AND job_effective_from<=DATE_ADD('{_emp_close}',INTERVAL 1 DAY)), "
+            f"(2) opening headcount statuses (MAX(job_id) dedup WHERE '{_emp_open}' BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'), "
+            f"(3) closing headcount statuses (MAX(job_id) dedup WHERE '{_emp_close}' BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'). "
+            f"NOTE: sources (2) and (3) use DIFFERENT dates ('{_emp_open}' vs '{_emp_close}'). "
+            f"Then LEFT JOIN leavers l (leavers using '{_emp_open}' to '{_emp_close}'), "
+            f"opening o (headcount at '{_emp_open}'), closing c (headcount at '{_emp_close}') to driver. "
+            f"Normalize with COALESCE(NULLIF(TRIM(job_employment_status),''),'Unknown') in ALL 3 driver sources and in l/o/c. "
+            f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY 2 DESC, 1 ASC (column positions).]"
         )
 
     # Voluntary attrition: 2-level FROM subquery structure to avoid inline ROUND parenthesis errors
