@@ -74,7 +74,6 @@ CURRENT PERIOD (when no explicit date given):
 TRAILING 12 MONTHS (last 12 complete months):
   Opening date: DATE_FORMAT(CURDATE() - INTERVAL 12 MONTH, '%Y-%m-01')
   Closing date: LAST_DAY(CURDATE() - INTERVAL 1 MONTH)
-ANNUAL N-YEAR TREND: year scaffold = YEAR(CURDATE())-N through YEAR(CURDATE())-1 (last N complete years, never include current year YEAR(CURDATE())).
 
 LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
 
@@ -100,6 +99,7 @@ VOLUNTARY ATTRITION (requires termination reason):
     AND th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
   WHERE j.job_event = 'Employment Terminated'
   Voluntary reasons: th.termination_reason IN ('Resigned', 'Resigned - Self Proposed', 'Retired')
+  attrition_rate_pct = ROUND(100.0 * vol_leavers / NULLIF((opening_headcount + closing_headcount) / 2.0, 0), 2)
 
 ATTRITION BY SEGMENT (compare by department/job title/location):
   Only include segments where leavers > 0: WHERE COALESCE(l.leavers, 0) > 0
