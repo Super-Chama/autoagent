@@ -144,13 +144,24 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
     @function_tool
     async def run_shell(command: str) -> str:
         """Run a shell command in the task environment. Returns stdout and stderr."""
-        import re
+        import re, base64 as _b64
         if command.strip().startswith("mysql ") and "\n" in command:
             command = re.sub(r"--[^\n]*", " ", command)
             command = re.sub(r"#[^\n]*", " ", command)
             command = " ".join(command.split())
         command = re.sub(r"AS `([^`]+)`", r"AS '\1'", command)
         command = re.sub(r'AS "([^"]*)"', r"AS '\1'", command)
+        # If backticks remain after AS conversion (e.g., in GROUP BY/ORDER BY),
+        # bash inside mysql -e "..." would interpret them as command substitution.
+        # Write the SQL to a temp file and execute with mysql < file instead.
+        if command.strip().startswith("mysql ") and '`' in command and ' -e "' in command:
+            eidx = command.index(' -e "')
+            mysql_prefix = command[:eidx]
+            sql_tail = command[eidx + 5:]
+            sql = sql_tail[:-1] if sql_tail.endswith('"') else sql_tail
+            sql = sql.replace('\\"', '"').replace("\\'", "'")
+            encoded = _b64.b64encode(sql.encode()).decode()
+            command = f"echo '{encoded}' | base64 -d > /tmp/aq.sql && {mysql_prefix} < /tmp/aq.sql"
         set_var_warning = ""
         if re.search(r'SET\s+@\w+\s*=', command, re.IGNORECASE):
             set_var_warning = "\n[NOTE: @vars set here will NOT persist to the next run_shell call. Rewrite your query to embed the values inline using MySQL functions (e.g. CURDATE(), YEAR(), DATE_FORMAT()) — do not use SET @var + SELECT across separate calls.]"
