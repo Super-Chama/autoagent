@@ -99,7 +99,6 @@ VOLUNTARY ATTRITION (requires termination reason):
     AND th.termination_date = DATE_SUB(j.job_effective_from, INTERVAL 1 DAY)
   WHERE j.job_event = 'Employment Terminated'
   Voluntary reasons: th.termination_reason IN ('Resigned', 'Resigned - Self Proposed', 'Retired')
-  attrition_rate_pct = ROUND(100.0 * vol_leavers / NULLIF((opening_headcount + closing_headcount) / 2.0, 0), 2)
 
 ATTRITION BY SEGMENT (compare by department/job title/location):
   Only include segments where leavers > 0: WHERE COALESCE(l.leavers, 0) > 0
@@ -202,6 +201,15 @@ async def run_task(
     instruction: str,
 ) -> tuple[object, int]:
     """Run the agent on a task and return (result, duration_ms)."""
+    import re, datetime
+    yr = datetime.date.today().year
+    today = datetime.date.today()
+    _year_trend_pats = [r"last \d+ year", r"annual.*turnover", r"this year vs last year"]
+    if any(re.search(p, instruction, re.IGNORECASE) for p in _year_trend_pats):
+        instruction = (
+            f"[Year context: Today={today}. Current year={yr} (incomplete). "
+            f"Last 5 complete years: {yr-5} through {yr-1}.]\n\n" + instruction
+        )
     agent = create_agent(environment)
     t0 = time.time()
     for attempt in range(5):
