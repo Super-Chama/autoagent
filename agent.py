@@ -309,6 +309,18 @@ async def run_task(
             f"Headcount uses MAX(job_id) dedup at opening/closing date. Only include departments where leavers>0.]"
         )
 
+    # Compare by job title in specific year: DATE_ADD leavers range (not YEAR()) to capture Jan-1 next-year terminations
+    if _re.search(r"job title.*20\d\d|20\d\d.*job title|compare.*job title", instruction, _re.IGNORECASE):
+        import re as _re2
+        _yr_match = _re2.search(r"20\d\d", instruction)
+        _task_yr = int(_yr_match.group(0)) if _yr_match else _yr - 1
+        _prefixes.append(
+            f"[Job title attrition {_task_yr}: Use job_job_title column. "
+            f"CRITICAL leavers formula — do NOT use YEAR(job_effective_from)={_task_yr} because it misses terminations on {_task_yr+1}-01-01. "
+            f"Instead: WHERE job_effective_from >= DATE_ADD('{_task_yr}-01-01',INTERVAL 1 DAY) AND job_effective_from <= DATE_ADD('{_task_yr}-12-31',INTERVAL 1 DAY). "
+            f"Opening headcount at '{_task_yr}-01-01', closing at '{_task_yr}-12-31' (MAX(job_id) dedup, job_event<>'Employment Terminated').]"
+        )
+
     # Early attrition trend for specific subunits/location: scaffold + first_sub + 91-day window
     if _re.search(r"early attrition trend|attrition trend.*australia|engineering.*sales.*australia", instruction, _re.IGNORECASE):
         _prefixes.append(
