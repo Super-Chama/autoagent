@@ -68,8 +68,8 @@ LEAVERS IN PERIOD [start, end]:
   AND job_effective_from <= DATE_ADD('end', INTERVAL 1 DAY)
 
 CURRENT PERIOD (when no explicit date given):
-  If QUARTER(CURDATE())=1: previous year (Jan 1 YEAR-1 to Dec 31 YEAR-1)
-  Otherwise: current year YTD (Jan 1 YEAR to CURDATE())
+  Opening: IF(QUARTER(CURDATE())=1, DATE(CONCAT(YEAR(CURDATE())-1,'-01-01')), DATE_FORMAT(CURDATE(),'%Y-01-01'))
+  Closing: IF(QUARTER(CURDATE())=1, DATE(CONCAT(YEAR(CURDATE())-1,'-12-31')), CURDATE())
 
 TRAILING 12 MONTHS (last 12 complete months):
   Opening date: DATE_FORMAT(CURDATE() - INTERVAL 12 MONTH, '%Y-%m-01')
@@ -149,7 +149,7 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
             command = re.sub(r"--[^\n]*", " ", command)
             command = re.sub(r"#[^\n]*", " ", command)
             command = " ".join(command.split())
-        command = re.sub(r"AS `([^`]+)`", r"AS '\1'", command)
+        command = re.sub(r"`([^`]+)`", r"'\1'", command)
         command = re.sub(r'AS "([^"]*)"', r"AS '\1'", command)
         set_var_warning = ""
         if re.search(r'SET\s+@\w+\s*=', command, re.IGNORECASE):
