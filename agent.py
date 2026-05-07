@@ -151,16 +151,6 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
             command = " ".join(command.split())
         command = re.sub(r"AS `([^`]+)`", r"AS '\1'", command)
         command = re.sub(r'AS "([^"]*)"', r"AS '\1'", command)
-        # Convert YEAR(col.job_effective_from)=YYYY to DATE_ADD range (golden pattern)
-        def _year_to_dateadd(m):
-            prefix = m.group(1) or ""
-            yr = m.group(2)
-            return (f"({prefix}job_effective_from >= DATE_ADD('{yr}-01-01',INTERVAL 1 DAY)"
-                    f" AND {prefix}job_effective_from <= DATE_ADD('{yr}-12-31',INTERVAL 1 DAY))")
-        command = re.sub(
-            r'\bYEAR\((\w+\.)?job_effective_from\)\s*=\s*(\d{4})\b',
-            _year_to_dateadd, command, flags=re.IGNORECASE
-        )
         set_var_warning = ""
         if re.search(r'SET\s+@\w+\s*=', command, re.IGNORECASE):
             set_var_warning = "\n[NOTE: @vars set here will NOT persist to the next run_shell call. Rewrite your query to embed the values inline using MySQL functions (e.g. CURDATE(), YEAR(), DATE_FORMAT()) — do not use SET @var + SELECT across separate calls.]"
@@ -317,6 +307,21 @@ async def run_task(
             f"Department = COALESCE(NULLIF(TRIM(job_subunit),''),'Unknown') (use job_subunit column). "
             f"DO NOT join v_pbi_termination_history_v1. Use job_event='Employment Terminated' for leavers only. "
             f"Headcount uses MAX(job_id) dedup at opening/closing date. Only include departments where leavers>0.]"
+        )
+
+    # Compare by job title: UNION driver (leavers+opening+closing), no termination_history, DATE_ADD leavers
+    if _re.search(r"compare.{0,10}attrition.{0,30}job title", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Compare attrition by job title 2025: "
+            f"Build Job Title driver as UNION of 3 sources: "
+            f"(1) leavers job titles (job_event='Employment Terminated', job_effective_from >= DATE_ADD('2025-01-01',INTERVAL 1 DAY) AND <= DATE_ADD('2025-12-31',INTERVAL 1 DAY)), "
+            f"(2) opening headcount job titles (MAX(job_id) dedup at '2025-01-01', job_event<>'Employment Terminated'), "
+            f"(3) closing headcount job titles (MAX(job_id) dedup at '2025-12-31', job_event<>'Employment Terminated'). "
+            f"Then LEFT JOIN leavers count l, LEFT JOIN opening count o, LEFT JOIN closing count c to this driver. "
+            f"Do NOT join v_pbi_termination_history_v1 for leavers (use job_event='Employment Terminated' only). "
+            f"Use COALESCE(NULLIF(TRIM(job_job_title),''),'Unknown') for job title normalization throughout. "
+            f"Filter: WHERE COALESCE(l.leavers,0) > 0. ORDER BY `Attrition Rate (%)` DESC, `Job Title`. "
+            f"Output columns: `Job Title`, `Attrition Rate (%)`.]"
         )
 
     # Early attrition trend for specific subunits/location: scaffold + first_sub + 91-day window
