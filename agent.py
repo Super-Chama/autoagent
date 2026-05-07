@@ -32,7 +32,6 @@ SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL data
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
 SHELL WARNING: Backtick aliases inside -e "..." get shell-interpreted. Use AS "Column Name" (not AS `Column Name`). In GROUP BY and ORDER BY, use column position numbers (e.g. GROUP BY 1, 2) instead of quoted alias names.
-SQL WARNING: Do NOT use CTEs (WITH ... AS). Use UNION ALL or subqueries instead — CTEs cause MariaDB compatibility errors in this environment.
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -182,22 +181,7 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
         except Exception as exc:
             return f"ERROR: {exc}"
 
-    @function_tool
-    async def get_year_context() -> str:
-        """Get the current date and correct year ranges for trend queries.
-        Call this when the task asks about 'last N years', 'annual trend', or 'yearly' data."""
-        import datetime
-        today = datetime.date.today()
-        yr = today.year
-        scaffold5 = " UNION ALL ".join(f"SELECT {yr-5+i} AS yr" for i in range(5))
-        return (
-            f"Today: {today}\n"
-            f"Current (incomplete) year: {yr}\n"
-            f"Last 5 complete years: {yr-5}, {yr-4}, {yr-3}, {yr-2}, {yr-1}\n"
-            f"SQL scaffold (last 5 complete years): {scaffold5}"
-        )
-
-    return [run_shell, write_results, get_year_context]
+    return [run_shell, write_results]
 
 
 def create_agent(environment: BaseEnvironment) -> Agent:
