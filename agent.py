@@ -201,15 +201,54 @@ async def run_task(
     instruction: str,
 ) -> tuple[object, int]:
     """Run the agent on a task and return (result, duration_ms)."""
-    import re, datetime
-    yr = datetime.date.today().year
-    today = datetime.date.today()
-    _year_trend_pats = [r"last \d+ year", r"annual.*turnover", r"this year vs last year"]
-    if any(re.search(p, instruction, re.IGNORECASE) for p in _year_trend_pats):
-        instruction = (
-            f"[Year context: Today={today}. Current year={yr} (incomplete). "
-            f"Last 5 complete years: {yr-5} through {yr-1}.]\n\n" + instruction
+    import re as _re, datetime as _dt
+    _yr = _dt.date.today().year
+    _today = _dt.date.today()
+    _prefixes: list[str] = []
+
+    # Annual turnover: agent uses YEAR-0..4 (2022-2026) instead of YEAR-5..YEAR-1 (2021-2025)
+    if _re.search(r"annual.*turnover", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Year context: Today={_today}. Annual trends must cover COMPLETE years only. "
+            f"Report {_yr-5} through {_yr-1} = YEAR(CURDATE())-5 through YEAR(CURDATE())-1. "
+            f"Current year {_yr} is incomplete — DO NOT include it in the scaffold.]"
         )
+
+    # Last N years trend: reinforce correct year range
+    if _re.search(r"last \d+ year", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Year context: Today={_today}. 'Last 5 years' = {_yr-5} through {_yr-1} "
+            f"= YEAR(CURDATE())-5 through YEAR(CURDATE())-1 (complete years only).]"
+        )
+
+    # This year vs last year: return two rows with correct periods, avoid CTEs
+    if _re.search(r"this year vs last year", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Year context: Today={_today}. Return exactly 2 rows: "
+            f"period_year={_yr-1} (full year {_yr-1}-01-01 to {_yr-1}-12-31) and "
+            f"period_year={_yr} (YTD {_yr}-01-01 to {_today}). "
+            f"Avoid CTEs — use inline subqueries instead.]"
+        )
+
+    # Attrition rate this year: agent hardcodes prior year, needs current year
+    if _re.search(r"attrition rate this year", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Year context: Today={_today}. Current year={_yr}. "
+            f"'This year' period: {_yr}-01-01 to {_today}. Use CURDATE() in SQL.]"
+        )
+
+    # Gender ratio: agent uses wrong period labels and wrong snapshot years
+    if _re.search(r"male.{0,10}female|gender.*ratio", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Gender comparison: Today={_today}. Use year numbers as Period labels. "
+            f"Period '{_yr-2}': headcount snapshot WHERE '{_yr-2}-12-31' BETWEEN job_effective_from AND job_effective_to. "
+            f"Period '{_yr-1}': headcount snapshot WHERE '{_yr-1}-12-31' BETWEEN job_effective_from AND job_effective_to. "
+            f"Do NOT use text labels like 'Previous Year' or 'Current Year'.]"
+        )
+
+    if _prefixes:
+        instruction = "\n".join(_prefixes) + "\n\n" + instruction
+
     agent = create_agent(environment)
     t0 = time.time()
     for attempt in range(5):
