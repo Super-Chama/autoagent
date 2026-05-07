@@ -182,8 +182,17 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
         import base64
         try:
             json.loads(results_json)
-        except Exception as e:
-            return f"ERROR: Invalid JSON — {e}"
+        except json.JSONDecodeError as e:
+            if "Extra data" in str(e):
+                try:
+                    obj, _ = json.JSONDecoder().raw_decode(results_json.strip())
+                    if not isinstance(obj, list):
+                        return f"ERROR: Invalid JSON — expected array"
+                    results_json = json.dumps(obj)
+                except Exception as e2:
+                    return f"ERROR: Invalid JSON — {e2}"
+            else:
+                return f"ERROR: Invalid JSON — {e}"
         b64 = base64.b64encode(results_json.encode()).decode()
         cmd = f"mkdir -p /app/output && python3 -c \"import base64; open('/app/output/results.json','wb').write(base64.b64decode('{b64}'))\""
         try:
