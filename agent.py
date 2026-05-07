@@ -304,7 +304,7 @@ async def run_task(
             f"Do NOT use 'Previous Year'/'Current Year' labels.]"
         )
 
-    # Compare by employment status: UNION driver with concrete dates + explicit 2-level dedup pattern
+    # Compare by employment status: UNION driver, concrete dates, 2-level dedup (no simplified WHERE)
     if _re.search(r"attrition by employment status", instruction, _re.IGNORECASE):
         _q = (_today.month - 1) // 3 + 1
         if _q == 1:
@@ -314,13 +314,12 @@ async def run_task(
         _prefixes.append(
             f"[Compare attrition by employment status: Today={_today} (Q{_q}). "
             f"DO NOT use CTEs. CONCRETE dates: opening='{_emp_open}', closing='{_emp_close}'. "
-            f"COALESCE(NULLIF(TRIM(job_employment_status),''),'Unknown') everywhere. "
-            f"Build Employment Status UNION driver (3 sources): "
-            f"(1) leavers job_employment_status WHERE job_event='Employment Terminated' AND job_effective_from>=DATE_ADD('{_emp_open}',INTERVAL 1 DAY) AND job_effective_from<=DATE_ADD('{_emp_close}',INTERVAL 1 DAY). "
-            f"(2) opening statuses via 2-level dedup: FROM v_pbi_job_state_change_v1 j INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1 WHERE '{_emp_open}' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m ON j.employee_key=m.employee_key AND j.job_id=m.max_job_id WHERE j.job_event<>'Employment Terminated'. "
-            f"(3) closing statuses via same 2-level dedup but WHERE '{_emp_close}' BETWEEN job_effective_from AND job_effective_to. "
-            f"CRITICAL: (2) uses '{_emp_open}', (3) uses '{_emp_close}' — different dates! Do NOT copy the same date for both. "
-            f"LEFT JOIN: leavers count l, opening count o (2-level dedup at '{_emp_open}'), closing count c (2-level dedup at '{_emp_close}'). "
+            f"Build Employment Status driver as UNION of 3 sources: "
+            f"(1) leavers statuses (job_event='Employment Terminated', job_effective_from>=DATE_ADD('{_emp_open}',INTERVAL 1 DAY) AND <=DATE_ADD('{_emp_close}',INTERVAL 1 DAY)), "
+            f"(2) opening headcount statuses (2-level INNER JOIN dedup: MAX(job_id) per employee WHERE '{_emp_open}' BETWEEN job_effective_from AND job_effective_to, then WHERE job_event<>'Employment Terminated' — do NOT use simple WHERE without the INNER JOIN dedup), "
+            f"(3) closing headcount statuses (same 2-level INNER JOIN dedup at '{_emp_close}' — this is a DIFFERENT date from opening). "
+            f"Then LEFT JOIN leavers l, opening o (at '{_emp_open}'), closing c (at '{_emp_close}') to driver. "
+            f"Normalize COALESCE(NULLIF(TRIM(job_employment_status),''),'Unknown') in all 3 driver sources and in l/o/c. "
             f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY 2 DESC, 1 ASC (column positions).]"
         )
 
