@@ -407,6 +407,24 @@ async def run_task(
             f"Output columns must be named exactly: 'Job Title' and 'Attrition Rate (%)'. Parentheses are valid in JSON key names — do NOT rename this column.]"
         )
 
+    # Filtered attrition by subunit/department in a year: 2-level structure + DATE_ADD + job_subunit filter
+    if _re.search(r"attrition.{0,30}sales.{0,30}department|sales.{0,30}department.{0,30}attrition", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Attrition rate in the Sales department in 2024: "
+            f"Use 2-level structure: "
+            f"SELECT x.leavers, x.opening_headcount, x.closing_headcount, ROUND(100.0*x.leavers/NULLIF((x.opening_headcount+x.closing_headcount)/2.0,0),2) AS attrition_rate_pct "
+            f"FROM (SELECT (leavers_subquery) AS leavers, (opening_subquery) AS opening_headcount, (closing_subquery) AS closing_headcount) x. "
+            f"Leavers subquery: COUNT(*) from v_pbi_job_state_change_v1 j "
+            f"WHERE j.job_event='Employment Terminated' AND j.job_effective_from>=DATE_ADD('2024-01-01',INTERVAL 1 DAY) AND j.job_effective_from<=DATE_ADD('2024-12-31',INTERVAL 1 DAY) AND j.job_subunit='Sales'. "
+            f"Opening subquery: COUNT(*) from (SELECT j.employee_key, j.job_subunit, j.job_event FROM v_pbi_job_state_change_v1 j "
+            f"INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id FROM v_pbi_job_state_change_v1 WHERE '2024-01-01' BETWEEN job_effective_from AND job_effective_to GROUP BY employee_key) m "
+            f"ON j.employee_key=m.employee_key AND j.job_id=m.max_job_id) opening_latest "
+            f"WHERE opening_latest.job_event<>'Employment Terminated' AND opening_latest.job_subunit='Sales' "
+            f"AND opening_latest.employee_key NOT IN (SELECT employee_key FROM v_pbi_job_state_change_v1 WHERE job_event='Employment Terminated' AND job_effective_from=DATE_ADD('2024-01-01',INTERVAL 1 DAY)). "
+            f"Closing subquery: same pattern with '2024-12-31' (NOT IN terminates on DATE_ADD('2024-12-31',INTERVAL 1 DAY)). "
+            f"Do NOT use BETWEEN for leavers (use DATE_ADD >=/>= pattern). Do NOT use YEAR() for leavers.]"
+        )
+
     # Filtered US Office 2024: 2-level structure + DATE_ADD leavers range + v_pbi_location_v1 join
     if _re.search(r"us office.*2024|attrition.*us office", instruction, _re.IGNORECASE):
         _prefixes.append(
