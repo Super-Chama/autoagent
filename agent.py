@@ -149,8 +149,9 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
             command = re.sub(r"--[^\n]*", " ", command)
             command = re.sub(r"#[^\n]*", " ", command)
             command = " ".join(command.split())
-        command = re.sub(r"`([^`]+)`", r"'\1'", command)
+        command = re.sub(r"AS `([^`]+)`", r"AS '\1'", command)
         command = re.sub(r'AS "([^"]*)"', r"AS '\1'", command)
+        command = re.sub(r"ORDER BY `([^`]+)`", r"ORDER BY '\1'", command, flags=re.IGNORECASE)
         set_var_warning = ""
         if re.search(r'SET\s+@\w+\s*=', command, re.IGNORECASE):
             set_var_warning = "\n[NOTE: @vars set here will NOT persist to the next run_shell call. Rewrite your query to embed the values inline using MySQL functions (e.g. CURDATE(), YEAR(), DATE_FORMAT()) — do not use SET @var + SELECT across separate calls.]"
