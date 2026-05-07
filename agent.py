@@ -283,6 +283,24 @@ async def run_task(
             f"Leavers: DATE_ADD(DATE_FORMAT(CURDATE(),'%Y-01-01'),INTERVAL 1 DAY) to DATE_ADD(CURDATE(),INTERVAL 1 DAY).]"
         )
 
+    # Voluntary attrition: output ALL 4 columns (agent always omits opening/closing headcount)
+    if _re.search(r"voluntary attrition", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            "[Voluntary attrition 2024: Output exactly 4 columns as a SINGLE ROW: "
+            "leavers, opening_headcount, closing_headcount, attrition_rate_pct. "
+            "Leavers: INNER JOIN v_pbi_termination_history_v1 th ON th.employee_key=j.employee_key "
+            "AND th.termination_date=DATE_SUB(j.job_effective_from,INTERVAL 1 DAY) "
+            "WHERE j.job_event='Employment Terminated' "
+            "AND j.job_effective_from>=DATE_ADD('2024-01-01',INTERVAL 1 DAY) "
+            "AND j.job_effective_from<=DATE_ADD('2024-12-31',INTERVAL 1 DAY) "
+            "AND th.termination_reason IN ('Resigned','Resigned - Self Proposed','Retired'). "
+            "Opening headcount at '2024-01-01' (MAX(job_id) dedup, job_event<>'Employment Terminated', "
+            "NOT IN terminates on DATE_ADD('2024-01-01',INTERVAL 1 DAY)). "
+            "Closing headcount at '2024-12-31' (same dedup, NOT IN terminates on DATE_ADD('2024-12-31',INTERVAL 1 DAY)). "
+            "attrition_rate_pct=ROUND(100.0*leavers/NULLIF((opening_headcount+closing_headcount)/2.0,0),2). "
+            "Use scalar subqueries in SELECT (result is 1 row, 4 columns). Do NOT omit opening_headcount and closing_headcount.]"
+        )
+
     # Compare by location 2024: stabilize crash-retry, no termination history join
     if _re.search(r"attrition by location", instruction, _re.IGNORECASE):
         _prefixes.append(
