@@ -206,12 +206,14 @@ async def run_task(
     _today = _dt.date.today()
     _prefixes: list[str] = []
 
-    # Annual turnover: agent uses YEAR-0..4 (2022-2026) instead of YEAR-5..YEAR-1 (2021-2025)
+    # Annual turnover: correct year range + headcount formula (agent uses wrong dates)
     if _re.search(r"annual.*turnover", instruction, _re.IGNORECASE):
         _prefixes.append(
-            f"[Year context: Today={_today}. Annual trends must cover COMPLETE years only. "
-            f"Report {_yr-5} through {_yr-1} = YEAR(CURDATE())-5 through YEAR(CURDATE())-1. "
-            f"Current year {_yr} is incomplete — DO NOT include it in the scaffold.]"
+            f"[Year context: Today={_today}. Report COMPLETE years {_yr-5}–{_yr-1} only "
+            f"(YEAR(CURDATE())-5 through YEAR(CURDATE())-1). Do NOT include {_yr}. "
+            f"For each year Y, opening headcount = snapshot at MAKEDATE(Y,1) (= Y-01-01); "
+            f"closing headcount = snapshot at STR_TO_DATE(CONCAT(Y,'-12-31'),'%Y-%m-%d') (= Y-12-31). "
+            f"Use inline cross-join of year scaffold with job_state_change (not CTEs).]"
         )
 
     # Last N years trend: reinforce correct year range
@@ -237,12 +239,15 @@ async def run_task(
             f"'This year' period: {_yr}-01-01 to {_today}. Use CURDATE() in SQL.]"
         )
 
-    # Gender ratio: agent uses wrong period labels and wrong snapshot years
+    # Gender ratio: correct period labels, dedup snapshot, COALESCE unknown gender
     if _re.search(r"male.{0,10}female|gender.*ratio", instruction, _re.IGNORECASE):
         _prefixes.append(
             f"[Gender comparison: Today={_today}. Use year numbers as Period labels. "
-            f"Period '{_yr-2}': headcount snapshot WHERE '{_yr-2}-12-31' BETWEEN job_effective_from AND job_effective_to. "
-            f"Period '{_yr-1}': headcount snapshot WHERE '{_yr-1}-12-31' BETWEEN job_effective_from AND job_effective_to. "
+            f"Period '{_yr-2}': snapshot using INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id "
+            f"FROM v_pbi_job_state_change_v1 WHERE '{_yr-2}-12-31' BETWEEN job_effective_from AND job_effective_to "
+            f"GROUP BY employee_key) dedup ON ... for deduplication. "
+            f"Period '{_yr-1}': same with '{_yr-1}-12-31'. "
+            f"Gender column: COALESCE(NULLIF(TRIM(emp_gender),''),'Unknown') AS Gender. "
             f"Do NOT use text labels like 'Previous Year' or 'Current Year'.]"
         )
 
