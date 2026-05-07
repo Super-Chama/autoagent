@@ -75,6 +75,12 @@ TRAILING 12 MONTHS (last 12 complete months):
   Opening date: DATE_FORMAT(CURDATE() - INTERVAL 12 MONTH, '%Y-%m-01')
   Closing date: LAST_DAY(CURDATE() - INTERVAL 1 MONTH)
 
+LAST N YEARS (annual trend, multi-year report):
+  Use YEAR(CURDATE())-N through YEAR(CURDATE())-1 (complete calendar years only).
+  NEVER include the current year (YEAR(CURDATE())) — it is incomplete.
+  Example scaffold for last 5 years:
+    SELECT YEAR(CURDATE())-5 AS yr UNION ALL SELECT YEAR(CURDATE())-4 UNION ALL SELECT YEAR(CURDATE())-3 UNION ALL SELECT YEAR(CURDATE())-2 UNION ALL SELECT YEAR(CURDATE())-1
+
 LOCATION ANALYSIS: Use v_pbi_location_v1.loc_name for office/location names (JOIN on location_key). Do NOT use job_subunit for locations.
 
 GENDER TREND BY YEAR: Use year numbers as Period labels (YEAR(CURDATE())-2 and YEAR(CURDATE())-1).
@@ -151,7 +157,6 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
             command = " ".join(command.split())
         command = re.sub(r"AS `([^`]+)`", r"AS '\1'", command)
         command = re.sub(r'AS "([^"]*)"', r"AS '\1'", command)
-        command = re.sub(r"ORDER BY `([^`]+)`", r"ORDER BY '\1'", command, flags=re.IGNORECASE)
         set_var_warning = ""
         if re.search(r'SET\s+@\w+\s*=', command, re.IGNORECASE):
             set_var_warning = "\n[NOTE: @vars set here will NOT persist to the next run_shell call. Rewrite your query to embed the values inline using MySQL functions (e.g. CURDATE(), YEAR(), DATE_FORMAT()) — do not use SET @var + SELECT across separate calls.]"
