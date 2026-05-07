@@ -292,7 +292,7 @@ async def run_task(
         )
 
     # Compare by department: correct period (current YTD or prev year if Q1) and correct headcount
-    if _re.search(r"attrition.*department|department.*attrition", instruction, _re.IGNORECASE):
+    if _re.search(r"compare.{0,30}department", instruction, _re.IGNORECASE):
         _q = (_today.month - 1) // 3 + 1
         if _q == 1:
             _open_d = f"{_yr-1}-01-01"
