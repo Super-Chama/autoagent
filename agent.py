@@ -32,7 +32,6 @@ SYSTEM_PROMPT = """You are an OrangeHRM HR analytics agent. Query the MySQL data
 Database: host=127.0.0.1 port=3306 db=lts_analytics user=readonly password=asdeIa8$
 Command: mysql -h127.0.0.1 -P3306 -ureadonly -pasdeIa8$ -Dlts_analytics -e "SQL"
 SHELL WARNING: Backtick aliases inside -e "..." get shell-interpreted. Use AS \"Column Name\" (not AS \`Column Name\`). In GROUP BY and ORDER BY, use column position numbers (e.g. GROUP BY 1, 2) instead of quoted alias names.
-@vars set in one -e call do NOT persist to the next — use MySQL functions (CURDATE(), DATE_FORMAT, etc.) inline within a single query instead of SET @var + SELECT across calls.
 
 KEY VIEWS (always use views, not raw tables):
 - v_pbi_employee_v1: employee_key, emp_status ('Active'/'Terminated'), emp_gender, emp_dob, emp_marital_status
@@ -151,6 +150,9 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
             command = re.sub(r"#[^\n]*", " ", command)
             command = " ".join(command.split())
         command = re.sub(r"AS `([^`]+)`", r'AS \"\1\"', command)
+        set_var_warning = ""
+        if re.search(r'SET\s+@\w+\s*=', command, re.IGNORECASE):
+            set_var_warning = "\n[NOTE: @vars set here will NOT persist to the next run_shell call. Rewrite your query to embed the values inline using MySQL functions (e.g. CURDATE(), YEAR(), DATE_FORMAT()) — do not use SET @var + SELECT across separate calls.]"
         try:
             result = await environment.exec(command=command, timeout_sec=120)
             out = ""
@@ -158,7 +160,7 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
                 out += result.stdout
             if result.stderr:
                 out += f"\nSTDERR:\n{result.stderr}" if out else f"STDERR:\n{result.stderr}"
-            return out or "(no output)"
+            return (out or "(no output)") + set_var_warning
         except Exception as exc:
             return f"ERROR: {exc}"
 
