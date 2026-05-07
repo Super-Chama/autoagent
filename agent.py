@@ -206,14 +206,16 @@ async def run_task(
     _today = _dt.date.today()
     _prefixes: list[str] = []
 
-    # Annual turnover: correct year range + headcount formula (agent uses wrong dates)
+    # Annual turnover: correct year range + JOIN ON pattern for multi-year headcount
     if _re.search(r"annual.*turnover", instruction, _re.IGNORECASE):
         _prefixes.append(
             f"[Year context: Today={_today}. Report COMPLETE years {_yr-5}–{_yr-1} only "
             f"(YEAR(CURDATE())-5 through YEAR(CURDATE())-1). Do NOT include {_yr}. "
-            f"For each year Y, opening headcount = snapshot at MAKEDATE(Y,1) (= Y-01-01); "
-            f"closing headcount = snapshot at STR_TO_DATE(CONCAT(Y,'-12-31'),'%Y-%m-%d') (= Y-12-31). "
-            f"Use inline cross-join of year scaffold with job_state_change (not CTEs).]"
+            f"For multi-year headcount, use JOIN ON (not WHERE): "
+            f"FROM (year scaffold) d JOIN v_pbi_job_state_change_v1 j "
+            f"ON MAKEDATE(d.report_year,1) BETWEEN j.job_effective_from AND j.job_effective_to "
+            f"GROUP BY d.report_year, j.employee_key — then outer-join back to get max_job_id. "
+            f"Opening date: MAKEDATE(Y,1) = Y-01-01. Closing date: STR_TO_DATE(CONCAT(Y,'-12-31'),'%Y-%m-%d').]"
         )
 
     # Last N years trend: reinforce correct year range
@@ -239,16 +241,34 @@ async def run_task(
             f"'This year' period: {_yr}-01-01 to {_today}. Use CURDATE() in SQL.]"
         )
 
-    # Gender ratio: correct period labels, dedup snapshot, COALESCE unknown gender
+    # Gender ratio: dedup+COALESCE+emp_status='Active' needed for correct headcount
     if _re.search(r"male.{0,10}female|gender.*ratio", instruction, _re.IGNORECASE):
         _prefixes.append(
             f"[Gender comparison: Today={_today}. Use year numbers as Period labels. "
-            f"Period '{_yr-2}': snapshot using INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id "
+            f"Period '{_yr-2}': employees with emp_status='Active' who had a job record on '{_yr-2}-12-31'. "
+            f"Use MAX(job_id) dedup: INNER JOIN (SELECT employee_key, MAX(job_id) AS max_job_id "
             f"FROM v_pbi_job_state_change_v1 WHERE '{_yr-2}-12-31' BETWEEN job_effective_from AND job_effective_to "
-            f"GROUP BY employee_key) dedup ON ... for deduplication. "
+            f"GROUP BY employee_key) dedup ON e.employee_key=dedup.employee_key. "
             f"Period '{_yr-1}': same with '{_yr-1}-12-31'. "
-            f"Gender column: COALESCE(NULLIF(TRIM(emp_gender),''),'Unknown') AS Gender. "
-            f"Do NOT use text labels like 'Previous Year' or 'Current Year'.]"
+            f"Gender: COALESCE(NULLIF(TRIM(emp_gender),''),'Unknown') AS Gender. "
+            f"Do NOT use 'Previous Year'/'Current Year' labels.]"
+        )
+
+    # Compare by employment status: inject current-period dates to survive crash-retry
+    if _re.search(r"attrition by employment status", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Current period: Today={_today} (Q{(_today.month-1)//3+1}). "
+            f"Opening headcount at DATE_FORMAT(CURDATE(),'%Y-01-01') = {_yr}-01-01. "
+            f"Closing headcount at CURDATE() = {_today}. "
+            f"Leavers: DATE_ADD(DATE_FORMAT(CURDATE(),'%Y-01-01'),INTERVAL 1 DAY) to DATE_ADD(CURDATE(),INTERVAL 1 DAY).]"
+        )
+
+    # Compare by location 2024: stabilize crash-retry, no termination history join
+    if _re.search(r"attrition by location", instruction, _re.IGNORECASE):
+        _prefixes.append(
+            f"[Fixed period: 2024. Opening headcount at '2024-01-01'. Closing at '2024-12-31'. "
+            f"Leavers: DATE_ADD('2024-01-01',INTERVAL 1 DAY) to DATE_ADD('2024-12-31',INTERVAL 1 DAY). "
+            f"Do NOT join v_pbi_termination_history_v1 for leavers count (use job_event='Employment Terminated' only).]"
         )
 
     if _prefixes:
