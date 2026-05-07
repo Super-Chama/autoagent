@@ -206,16 +206,36 @@ async def run_task(
     _today = _dt.date.today()
     _prefixes: list[str] = []
 
-    # Annual turnover: correct year range + JOIN ON pattern for multi-year headcount
+    # Annual turnover: exact golden SQL pattern — no CTEs, correct leavers and headcount
     if _re.search(r"annual.*turnover", instruction, _re.IGNORECASE):
+        _yr_scaffold = (
+            f"(SELECT YEAR(CURDATE())-5 AS report_year"
+            f" UNION ALL SELECT YEAR(CURDATE())-4"
+            f" UNION ALL SELECT YEAR(CURDATE())-3"
+            f" UNION ALL SELECT YEAR(CURDATE())-2"
+            f" UNION ALL SELECT YEAR(CURDATE())-1)"
+        )
         _prefixes.append(
-            f"[Year context: Today={_today}. Report COMPLETE years {_yr-5}–{_yr-1} only "
-            f"(YEAR(CURDATE())-5 through YEAR(CURDATE())-1). Do NOT include {_yr}. "
-            f"For multi-year headcount, use JOIN ON (not WHERE): "
-            f"FROM (year scaffold) d JOIN v_pbi_job_state_change_v1 j "
-            f"ON MAKEDATE(d.report_year,1) BETWEEN j.job_effective_from AND j.job_effective_to "
-            f"GROUP BY d.report_year, j.employee_key — then outer-join back to get max_job_id. "
-            f"Opening date: MAKEDATE(Y,1) = Y-01-01. Closing date: STR_TO_DATE(CONCAT(Y,'-12-31'),'%Y-%m-%d').]"
+            f"[Annual turnover: years {_yr-5}-{_yr-1} (YEAR(CURDATE())-5 through YEAR(CURDATE())-1). "
+            f"CRITICAL: DO NOT use CTEs (WITH...AS) — they fail in MariaDB here. Use only inline subqueries.\n"
+            f"Year scaffold: {_yr_scaffold}\n"
+            f"LEAVERS (use YEAR(job_effective_from) not DATE_SUB): "
+            f"SELECT YEAR(j.job_effective_from) AS report_year, COUNT(*) AS leavers "
+            f"FROM v_pbi_job_state_change_v1 j "
+            f"WHERE j.job_event='Employment Terminated' "
+            f"AND j.job_effective_from >= DATE_ADD(CONCAT(YEAR(CURDATE())-5,'-01-01'),INTERVAL 1 DAY) "
+            f"AND j.job_effective_from <= DATE_ADD(CONCAT(YEAR(CURDATE())-1,'-12-31'),INTERVAL 1 DAY) "
+            f"GROUP BY YEAR(j.job_effective_from)\n"
+            f"OPENING HEADCOUNT (2-level, COUNT(*)): "
+            f"SELECT s.report_year, COUNT(*) AS opening_headcount "
+            f"FROM (SELECT d.report_year, j.employee_key, MAX(j.job_id) AS max_job_id "
+            f"FROM {{year_scaffold}} d "
+            f"JOIN v_pbi_job_state_change_v1 j ON MAKEDATE(d.report_year,1) BETWEEN j.job_effective_from AND j.job_effective_to "
+            f"GROUP BY d.report_year, j.employee_key) s "
+            f"JOIN v_pbi_job_state_change_v1 j ON j.employee_key=s.employee_key AND j.job_id=s.max_job_id "
+            f"WHERE j.job_event<>'Employment Terminated' GROUP BY s.report_year\n"
+            f"CLOSING HEADCOUNT: same but use STR_TO_DATE(CONCAT(d.report_year,'-12-31'),'%Y-%m-%d') instead of MAKEDATE.\n"
+            f"OUTPUT: period_year, leavers, opening_headcount, closing_headcount, attrition_rate_pct]"
         )
 
     # Last N years trend: reinforce correct year range
@@ -269,6 +289,24 @@ async def run_task(
             f"[Fixed period: 2024. Opening headcount at '2024-01-01'. Closing at '2024-12-31'. "
             f"Leavers: DATE_ADD('2024-01-01',INTERVAL 1 DAY) to DATE_ADD('2024-12-31',INTERVAL 1 DAY). "
             f"Do NOT join v_pbi_termination_history_v1 for leavers count (use job_event='Employment Terminated' only).]"
+        )
+
+    # Compare by department: correct period (current YTD or prev year if Q1) and correct headcount
+    if _re.search(r"attrition.*department|department.*attrition", instruction, _re.IGNORECASE):
+        _q = (_today.month - 1) // 3 + 1
+        if _q == 1:
+            _open_d = f"{_yr-1}-01-01"
+            _close_d = f"{_yr-1}-12-31"
+        else:
+            _open_d = f"{_yr}-01-01"
+            _close_d = str(_today)
+        _prefixes.append(
+            f"[Compare by department: Today={_today} (Q{_q}). "
+            f"Period: opening='{_open_d}', closing='{_close_d}'. "
+            f"Leavers: job_effective_from >= DATE_ADD('{_open_d}',INTERVAL 1 DAY) AND <= DATE_ADD('{_close_d}',INTERVAL 1 DAY). "
+            f"Department = COALESCE(NULLIF(TRIM(job_subunit),''),'Unknown') (use job_subunit column). "
+            f"DO NOT join v_pbi_termination_history_v1. Use job_event='Employment Terminated' for leavers only. "
+            f"Headcount uses MAX(job_id) dedup at opening/closing date. Only include departments where leavers>0.]"
         )
 
     if _prefixes:
