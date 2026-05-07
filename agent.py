@@ -311,7 +311,7 @@ async def run_task(
             f"Then LEFT JOIN leavers count l, LEFT JOIN opening count o, LEFT JOIN closing count c to this UNION driver. "
             f"Department = COALESCE(NULLIF(TRIM(job_subunit),''),'Unknown'). "
             f"Do NOT join v_pbi_termination_history_v1. "
-            f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY `Attrition Rate (%)` DESC, `Department`.]"
+            f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY 2 DESC, 1 ASC (use column positions, NOT alias names in ORDER BY).]"
         )
 
     # Compare by job title: UNION driver (leavers+opening+closing), no termination_history, DATE_ADD leavers
@@ -325,8 +325,8 @@ async def run_task(
             f"Then LEFT JOIN leavers count l, LEFT JOIN opening count o, LEFT JOIN closing count c to this driver. "
             f"Do NOT join v_pbi_termination_history_v1 for leavers (use job_event='Employment Terminated' only). "
             f"Use COALESCE(NULLIF(TRIM(job_job_title),''),'Unknown') for job title normalization throughout. "
-            f"Filter: WHERE COALESCE(l.leavers,0) > 0. ORDER BY `Attrition Rate (%)` DESC, `Job Title`. "
-            f"Output columns: `Job Title`, `Attrition Rate (%)`.]"
+            f"Filter: WHERE COALESCE(l.leavers,0) > 0. ORDER BY 2 DESC, 1 ASC (use column positions, NOT backtick aliases). "
+            f"Output columns must be named exactly: 'Job Title' and 'Attrition Rate (%)'. Parentheses are valid in JSON key names — do NOT rename this column.]"
         )
 
     # Early attrition trend for specific subunits/location: scaffold + first_sub + 91-day window
