@@ -302,11 +302,16 @@ async def run_task(
             _close_d = str(_today)
         _prefixes.append(
             f"[Compare by department: Today={_today} (Q{_q}). "
-            f"Period: opening='{_open_d}', closing='{_close_d}'. "
-            f"Leavers: job_effective_from >= DATE_ADD('{_open_d}',INTERVAL 1 DAY) AND <= DATE_ADD('{_close_d}',INTERVAL 1 DAY). "
-            f"Department = COALESCE(NULLIF(TRIM(job_subunit),''),'Unknown') (use job_subunit column). "
-            f"DO NOT join v_pbi_termination_history_v1. Use job_event='Employment Terminated' for leavers only. "
-            f"Headcount uses MAX(job_id) dedup at opening/closing date. Only include departments where leavers>0.]"
+            f"Opening='{_open_d}', Closing='{_close_d}'. "
+            f"DO NOT use CTEs (WITH...AS). Use inline subqueries only. "
+            f"Build Department driver as UNION of 3 sources: "
+            f"(1) leavers depts (job_event='Employment Terminated', job_effective_from>=DATE_ADD('{_open_d}',INTERVAL 1 DAY) AND <=DATE_ADD('{_close_d}',INTERVAL 1 DAY)), "
+            f"(2) opening headcount depts (MAX(job_id) dedup WHERE '{_open_d}' BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'), "
+            f"(3) closing headcount depts (MAX(job_id) dedup WHERE '{_close_d}' BETWEEN job_effective_from AND job_effective_to, job_event<>'Employment Terminated'). "
+            f"Then LEFT JOIN leavers count l, LEFT JOIN opening count o, LEFT JOIN closing count c to this UNION driver. "
+            f"Department = COALESCE(NULLIF(TRIM(job_subunit),''),'Unknown'). "
+            f"Do NOT join v_pbi_termination_history_v1. "
+            f"Filter: WHERE COALESCE(l.leavers,0)>0. ORDER BY `Attrition Rate (%)` DESC, `Department`.]"
         )
 
     # Compare by job title: UNION driver (leavers+opening+closing), no termination_history, DATE_ADD leavers
