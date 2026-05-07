@@ -182,7 +182,22 @@ def create_tools(environment: BaseEnvironment) -> list[FunctionTool]:
         except Exception as exc:
             return f"ERROR: {exc}"
 
-    return [run_shell, write_results]
+    @function_tool
+    async def get_year_context() -> str:
+        """Get the current date and correct year ranges for trend queries.
+        Call this when the task asks about 'last N years', 'annual trend', or 'yearly' data."""
+        import datetime
+        today = datetime.date.today()
+        yr = today.year
+        scaffold5 = " UNION ALL ".join(f"SELECT {yr-5+i} AS yr" for i in range(5))
+        return (
+            f"Today: {today}\n"
+            f"Current (incomplete) year: {yr}\n"
+            f"Last 5 complete years: {yr-5}, {yr-4}, {yr-3}, {yr-2}, {yr-1}\n"
+            f"SQL scaffold (last 5 complete years): {scaffold5}"
+        )
+
+    return [run_shell, write_results, get_year_context]
 
 
 def create_agent(environment: BaseEnvironment) -> Agent:
